@@ -414,8 +414,10 @@ class _SyncStatusTextState extends State<SyncStatusText> {
   StreamSubscription<SyncStatus>? _psSubscription;
   StreamSubscription<PendingMediaSummary>? _mediaSubscription;
   bool _connected = false;
-  bool _uploading = false;
+  bool _uploadFailed = false;
   bool _uploadConfirmed = false;
+  bool _rejected = false;
+  int? _rejectedBaseline;
   PendingMediaSummary _media = MediaUploadQueueService.currentSummary;
 
   @override
@@ -426,6 +428,7 @@ class _SyncStatusTextState extends State<SyncStatusText> {
     _connectivitySubscription = ConnectivityService.stream.listen((isOnline) {
       if (!mounted) return;
       setState(() => _connected = isOnline);
+      _refresh();
     });
 
     _media = MediaUploadQueueService.currentSummary;
@@ -436,29 +439,33 @@ class _SyncStatusTextState extends State<SyncStatusText> {
 
     final db = PowerSyncService.getPowerSync();
     if (db != null) {
-      _uploading = db.currentStatus.uploading;
-      if (_connected && !_uploading) {
-        _checkPendingCrud(db);
-      }
-
+      _uploadFailed = db.currentStatus.uploadError != null;
       _psSubscription = db.statusStream.listen((status) {
         if (!mounted) return;
-        final wasUploading = _uploading;
-        setState(() {
-          _uploading = status.uploading;
-          if (wasUploading && !status.uploading && status.connected) {
-            _uploadConfirmed = true;
-          }
-        });
+        setState(() => _uploadFailed = status.uploadError != null);
+        _refresh();
       });
     }
+    _refresh();
   }
 
-  Future<void> _checkPendingCrud(PowerSyncDatabase db) async {
+  Future<void> _refresh() async {
+    if (_uploadConfirmed || _rejected) return;
+    final db = PowerSyncService.getPowerSync();
+    if (db == null) return;
     try {
-      final rows = await db.getAll('SELECT id FROM ps_crud LIMIT 1');
-      if (!mounted || _uploadConfirmed || _uploading) return;
-      if (rows.isEmpty) {
+      final pending = await db.get(
+        "SELECT COUNT(*) AS n FROM ps_crud"
+        " WHERE json_extract(data, '\$.type') = 'fieldlog_submission'",
+      );
+      final rejected =
+          await db.get('SELECT COUNT(*) AS n FROM rejected_submissions');
+      final rejectedCount = rejected['n'] as int;
+      _rejectedBaseline ??= rejectedCount;
+      if (!mounted || _uploadConfirmed || _rejected) return;
+      if (rejectedCount > _rejectedBaseline!) {
+        setState(() => _rejected = true);
+      } else if (pending['n'] == 0) {
         setState(() => _uploadConfirmed = true);
       }
     } catch (_) {}
@@ -507,9 +514,17 @@ class _SyncStatusTextState extends State<SyncStatusText> {
         text = 'Uploaded to server';
         color = AppColors.accent;
       }
+    } else if (_rejected) {
+      icon = Icons.error_outline;
+      text = 'Saved locally \u2014 not accepted by the server';
+      color = Colors.orange.shade700;
     } else if (!_connected) {
       icon = Icons.cloud_queue_outlined;
       text = 'Saved locally \u2014 will upload when online';
+      color = Colors.orange.shade700;
+    } else if (_uploadFailed) {
+      icon = Icons.cloud_queue_outlined;
+      text = 'Saved locally \u2014 upload will retry';
       color = Colors.orange.shade700;
     } else {
       icon = Icons.cloud_upload_outlined;

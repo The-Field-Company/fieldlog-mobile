@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:powersync/powersync.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
+import 'app_version_service.dart';
 import 'auth_service.dart';
 import 'media_upload_queue_service.dart';
 import 'preferences_service.dart';
@@ -36,6 +37,7 @@ class FieldLogConnector extends PowerSyncBackendConnector {
   Future<void> uploadData(PowerSyncDatabase database) async {
     final transaction = await database.getNextCrudTransaction();
     if (transaction == null) return;
+    if (AppVersionService.updateRequired.value) return;
 
     try {
       await AuthService.ensureFreshToken();
@@ -48,6 +50,7 @@ class FieldLogConnector extends PowerSyncBackendConnector {
     final headers = {
       'Content-Type': 'application/json',
       'Authorization': 'Bearer $token',
+      ...AppVersionService.headers,
     };
 
     var syncedSubmission = false;
@@ -67,13 +70,20 @@ class FieldLogConnector extends PowerSyncBackendConnector {
         } catch (e) {
           if (kDebugMode) {
             debugPrint(
-              '[PowerSync] Skipping record ${op.id} — malformed JSON data: $e',
+              '[PowerSync] Keeping record ${op.id} locally — malformed JSON data: $e',
             );
           }
           await Sentry.captureMessage(
-            'PowerSync skipped record due to malformed JSON data',
+            'PowerSync kept record locally due to malformed JSON data',
             level: SentryLevel.warning,
             withScope: (scope) => scope.setTag('op_id', op.id),
+          );
+          await _saveRejected(
+            database,
+            id: op.id,
+            sessionId: sessionId,
+            submittedBy: record?['submitted_by'],
+            data: record?['data']?.toString() ?? '',
           );
           continue;
         }
@@ -94,12 +104,25 @@ class FieldLogConnector extends PowerSyncBackendConnector {
           'data': parsedData,
         });
 
-        await _postWithRetry(
+        final rejection = await _postWithRetry(
           opId: op.id,
           url: url,
           headers: headers,
           body: body,
         );
+
+        if (rejection != null) {
+          await _saveRejected(
+            database,
+            id: op.id,
+            sessionId: sessionId,
+            submittedBy: record?['submitted_by'],
+            data: jsonEncode(parsedData),
+            httpStatus: rejection.statusCode,
+            responseBody: rejection.body,
+          );
+          continue;
+        }
       } else if (op.table == 'fieldlog_sessionsubscription') {
         final sessionId = op.op == UpdateType.delete
             ? int.tryParse(op.id)
@@ -151,7 +174,35 @@ class FieldLogConnector extends PowerSyncBackendConnector {
     } catch (_) {}
   }
 
-  Future<void> _postWithRetry({
+  Future<void> _saveRejected(
+    PowerSyncDatabase database, {
+    required String id,
+    required dynamic sessionId,
+    required dynamic submittedBy,
+    required String data,
+    int? httpStatus,
+    String? responseBody,
+  }) async {
+    final trimmedBody = responseBody != null && responseBody.length > 2000
+        ? responseBody.substring(0, 2000)
+        : responseBody;
+    await database.execute(
+      'INSERT OR REPLACE INTO rejected_submissions'
+      ' (id, session_id, submitted_by, data, http_status, response_body, rejected_at)'
+      ' VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [
+        id,
+        sessionId,
+        submittedBy,
+        data,
+        httpStatus,
+        trimmedBody,
+        DateTime.now().toUtc().toIso8601String(),
+      ],
+    );
+  }
+
+  Future<http.Response?> _postWithRetry({
     required String opId,
     required Uri url,
     required Map<String, String> headers,
@@ -169,20 +220,29 @@ class FieldLogConnector extends PowerSyncBackendConnector {
               .timeout(_httpTimeout);
 
           // 200 = idempotent duplicate, 201 = new, 409 = already exists
-          if (response.ok || response.statusCode == 409) return;
+          if (response.ok || response.statusCode == 409) return null;
+
+          if (AppVersionService.handleResponse(
+            response.statusCode,
+            response.body,
+          )) {
+            throw Exception(
+              'App version unsupported, upload paused for record $opId',
+            );
+          }
 
           if (MediaUploadQueueWorker.isPermanentClientStatus(
             response.statusCode,
           )) {
             await Sentry.captureMessage(
-              'Submission rejected (${response.statusCode}) for record $opId, skipping',
+              'Submission rejected (${response.statusCode}) for record $opId, kept on device',
               level: SentryLevel.error,
               withScope: (scope) {
                 scope.setTag('op_id', opId);
                 scope.setTag('http_status', response.statusCode.toString());
               },
             );
-            return;
+            return response;
           }
 
           if (response.statusCode == 401) {
@@ -249,6 +309,15 @@ class FieldLogConnector extends PowerSyncBackendConnector {
               response.statusCode == 204 ||
               (isDelete && response.statusCode == 404)) {
             return;
+          }
+
+          if (AppVersionService.handleResponse(
+            response.statusCode,
+            response.body,
+          )) {
+            throw Exception(
+              'App version unsupported, subscription upload paused for op $opId',
+            );
           }
 
           if (MediaUploadQueueWorker.isPermanentClientStatus(

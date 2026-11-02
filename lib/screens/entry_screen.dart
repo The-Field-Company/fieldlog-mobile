@@ -4,6 +4,7 @@ import 'package:fieldlog_mobile/app_typography.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import '../theme/app_colors.dart';
 import '../models/session.dart';
+import '../services/app_version_service.dart';
 import '../services/auth_service.dart';
 import '../services/media_upload_queue_service.dart';
 import '../services/preferences_service.dart';
@@ -69,68 +70,89 @@ class _EntryScreenState extends State<EntryScreen> {
         });
   }
 
-  Future<void> _logout() async {
+  Future<bool> _confirmLogoutWithUnsynced() async {
+    final count = await PowerSyncService.countUnsyncedRecords();
     final summary = MediaUploadQueueService.currentSummary;
-    if (summary.hasActivity) {
-      final totalFiles = summary.pendingTotal + summary.failedCount;
-      final confirmed = await showModalBottomSheet<bool>(
-        context: context,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-        ),
-        builder: (ctx) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Unsynced media will be lost',
+    final files =
+        summary.hasActivity ? summary.pendingTotal + summary.failedCount : 0;
+    if ((count == 0 && files == 0) || !mounted) return true;
+    final parts = [
+      if (count > 0) count == 1 ? '1 record' : '$count records',
+      if (files > 0) files == 1 ? '1 media file' : '$files media files',
+    ];
+    final items = parts.join(' and ');
+    final single = count + files == 1;
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: AppColors.primaryBg,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(32, 24, 32, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Icon(
+                Icons.cloud_off_outlined,
+                size: 32,
+                color: Colors.orange.shade700,
+              ),
+              const SizedBox(height: 16),
+              Text(
+                count > 0 ? 'Records not uploaded yet' : 'Media not uploaded yet',
+                textAlign: TextAlign.center,
+                style: AppTypography.textStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '$items on this device ${single ? 'has' : 'have'} not '
+                'been uploaded. Logging out now will delete '
+                '${single ? 'it' : 'them'}. Connect to the internet and '
+                'wait for syncing to finish first.',
+                textAlign: TextAlign.center,
+                style: AppTypography.textStyle(
+                  fontSize: 15,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Stay signed in'),
+              ),
+              const SizedBox(height: 4),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.error,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+                child: Text(
+                  single ? 'Log out and delete it' : 'Log out and delete them',
                   style: AppTypography.textStyle(
                     fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.error,
                   ),
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  '$totalFiles media file(s) have not uploaded yet (including any failed uploads). Signing out will permanently delete them from this device.',
-                  style: AppTypography.textStyle(
-                    fontSize: 13,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.pop(ctx, false),
-                        child: const Text('Cancel'),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: () => Navigator.pop(ctx, true),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.error,
-                          foregroundColor: Colors.white,
-                        ),
-                        child: const Text('Sign out'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
-      );
-      if (confirmed != true || !mounted) return;
-    }
+      ),
+    );
+    return confirmed ?? false;
+  }
 
+  Future<void> _logout() async {
+    if (!await _confirmLogoutWithUnsynced()) return;
     try {
       await PowerSyncService.disconnectPowerSync();
     } catch (e, stackTrace) {
@@ -215,6 +237,70 @@ class _EntryScreenState extends State<EntryScreen> {
                     ),
                   ),
                   const SizedBox(height: 32),
+
+                  ValueListenableBuilder<bool>(
+                    valueListenable: AppVersionService.updateAvailable,
+                    builder: (context, available, _) {
+                      if (!available) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: InkWell(
+                          onTap: AppVersionService.openUpdatePage,
+                          borderRadius: BorderRadius.circular(8),
+                          child: Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              border: Border.all(color: AppColors.borderColor),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.system_update_outlined,
+                                  size: 20,
+                                  color: AppColors.accent,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Update available',
+                                        style: AppTypography.textStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.textPrimary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        'A new version of FieldLog is ready.',
+                                        style: AppTypography.textStyle(
+                                          fontSize: 13,
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  'Update',
+                                  style: AppTypography.textStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.accent,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
 
                   // Continue previous session shortcut
                   if (_cachedSession != null) ...[
