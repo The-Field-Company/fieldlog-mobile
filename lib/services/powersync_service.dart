@@ -75,7 +75,7 @@ class PowerSyncService {
     }
   }
 
-  static Future<int> countUnsyncedRecords() async {
+  static Future<int?> countUnsyncedRecords() async {
     final db = _db;
     if (db == null) return 0;
     try {
@@ -87,7 +87,7 @@ class PowerSyncService {
           await db.get('SELECT COUNT(*) AS n FROM rejected_submissions');
       return (pending['n'] as int) + (rejected['n'] as int);
     } catch (_) {
-      return 0;
+      return null;
     }
   }
 

@@ -76,12 +76,21 @@ class _EntryScreenState extends State<EntryScreen> {
     final files =
         summary.hasActivity ? summary.pendingTotal + summary.failedCount : 0;
     if ((count == 0 && files == 0) || !mounted) return true;
+    final unknown = count == null;
     final parts = [
-      if (count > 0) count == 1 ? '1 record' : '$count records',
+      if (unknown)
+        'Records'
+      else if (count > 0)
+        count == 1 ? '1 record' : '$count records',
       if (files > 0) files == 1 ? '1 media file' : '$files media files',
     ];
     final items = parts.join(' and ');
-    final single = count + files == 1;
+    final single = !unknown && count + files == 1;
+    final status = unknown
+        ? 'may not have'
+        : single
+            ? 'has not'
+            : 'have not';
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
       backgroundColor: AppColors.primaryBg,
@@ -102,7 +111,7 @@ class _EntryScreenState extends State<EntryScreen> {
               ),
               const SizedBox(height: 16),
               Text(
-                count > 0 ? 'Records not uploaded yet' : 'Media not uploaded yet',
+                count != 0 ? 'Records not uploaded yet' : 'Media not uploaded yet',
                 textAlign: TextAlign.center,
                 style: AppTypography.textStyle(
                   fontSize: 18,
@@ -112,7 +121,7 @@ class _EntryScreenState extends State<EntryScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                '$items on this device ${single ? 'has' : 'have'} not '
+                '$items on this device $status '
                 'been uploaded. Logging out now will delete '
                 '${single ? 'it' : 'them'}. Connect to the internet and '
                 'wait for syncing to finish first.',
