@@ -48,9 +48,10 @@ docker compose up -d
 
 The `android-emulator` service runs the [budtmo/docker-android](https://github.com/budtmo/docker-android)
 emulator (Android 14 / API 34) with its built-in noVNC web UI. Open
-**http://stacey:6080** in a browser to see and control the emulator — no
-separate screen-cast client is needed. The `flutter-run` service connects over
-ADB, waits for boot, then `flutter run`s the app onto it.
+`http://<host>:6080` (or `http://localhost:6080` locally) in a browser to see
+and control the emulator — no separate screen-cast client is needed. The
+`flutter-run` service connects over ADB, waits for boot, then `flutter run`s
+the app onto it.
 
 The emulator forwards the backend ports so the app's `10.0.2.2` URLs reach
 services running on the host.
