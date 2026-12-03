@@ -14,6 +14,19 @@ available.
 The app source is now maintained in this repository. Backend services and their
 deployment remain in [field-log-poc](https://github.com/The-Field-Company/field-log-poc).
 
+## Quick start (`make dev`)
+
+Run a single command to launch the app on an emulator:
+
+```bash
+make dev
+```
+
+- **Linux (with `/dev/kvm`):** starts the Docker Compose Android emulator + Flutter container (`make logs` to re-attach, `make down` to stop).
+- **macOS:** launches your native Android emulator or iOS simulator (set `EMULATOR=<id>` to pick a specific one) and runs Flutter locally, since Docker on macOS cannot expose `/dev/kvm`.
+
+Run `make` to see all available targets.
+
 ## Configure and run
 
 Create a local config from the example and set URLs reachable from your device:
