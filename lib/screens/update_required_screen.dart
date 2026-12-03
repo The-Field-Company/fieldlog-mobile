@@ -21,7 +21,7 @@ class _UpdateRequiredScreenState extends State<UpdateRequiredScreen> {
   }
 
   Future<void> _loadCount() async {
-    final count = await PowerSyncService.countUnsyncedRecords();
+    final count = await PowerSyncService.countPendingRecords();
     if (mounted) setState(() => _unsynced = count);
   }
 
@@ -29,8 +29,9 @@ class _UpdateRequiredScreenState extends State<UpdateRequiredScreen> {
   Widget build(BuildContext context) {
     final count = _unsynced ?? 0;
     final dataMessage = count > 0
-        ? 'You have $count ${count == 1 ? 'record' : 'records'} saved on this '
-              'device. They are safe and will upload automatically after you update.'
+        ? 'You have $count ${count == 1 ? 'record' : 'records'} waiting to '
+              'upload. ${count == 1 ? 'It is' : 'They are'} safe on this device '
+              'and will upload automatically after you update.'
         : 'Any records saved on this device are safe and will upload '
               'automatically after you update.';
 

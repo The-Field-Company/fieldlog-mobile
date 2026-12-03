@@ -75,7 +75,8 @@ class _EntryScreenState extends State<EntryScreen> {
     final summary = MediaUploadQueueService.currentSummary;
     final files =
         summary.hasActivity ? summary.pendingTotal + summary.failedCount : 0;
-    if ((count == 0 && files == 0) || !mounted) return true;
+    if (count == 0 && files == 0) return true;
+    if (!mounted) return false;
     final unknown = count == null;
     final parts = [
       if (unknown)
@@ -123,8 +124,8 @@ class _EntryScreenState extends State<EntryScreen> {
               Text(
                 '$items on this device $status '
                 'been uploaded. Logging out now will delete '
-                '${single ? 'it' : 'them'}. Connect to the internet and '
-                'wait for syncing to finish first.',
+                '${single ? 'it' : 'them'}. Stay signed in to keep '
+                '${single ? 'it' : 'them'} on this device.',
                 textAlign: TextAlign.center,
                 style: AppTypography.textStyle(
                   fontSize: 15,
