@@ -59,6 +59,7 @@ class _FileFieldWidgetState extends State<FileFieldWidget>
   AttachmentKind _attachedKind = AttachmentKind.image;
   bool _isRecording = false;
   bool _isBusy = false;
+  bool _preparingVideo = false;
   String? _recordingFileId;
   String? _recordingPath;
 
@@ -227,6 +228,7 @@ class _FileFieldWidgetState extends State<FileFieldWidget>
     try {
       await AudioService.stopPlayback(ownerId: _ownerId);
 
+      if (mounted) setState(() => _preparingVideo = true);
       final picked = await _picker.pickVideo(source: source);
       if (picked == null) return;
 
@@ -296,6 +298,7 @@ class _FileFieldWidgetState extends State<FileFieldWidget>
         _fileSize = bytes;
         _audioDurationMs = 0;
         _attachedKind = AttachmentKind.video;
+        _preparingVideo = false;
       });
       copied = null;
       _clearFieldErrorIfValid(saved);
@@ -336,6 +339,7 @@ class _FileFieldWidgetState extends State<FileFieldWidget>
       _showSnackBar('Could not load the selected video. Please try again.');
     } finally {
       _isBusy = false;
+      if (mounted && _preparingVideo) setState(() => _preparingVideo = false);
     }
   }
 
@@ -832,6 +836,61 @@ class _FileFieldWidgetState extends State<FileFieldWidget>
     );
   }
 
+  Widget _buildPreparingVideoBox() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      decoration: BoxDecoration(
+        color: AppColors.accent.withValues(alpha: 0.025),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.borderColor),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            padding: const EdgeInsets.all(9),
+            decoration: BoxDecoration(
+              color: AppColors.accent.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: const CircularProgressIndicator(
+              strokeWidth: 2,
+              color: AppColors.accent,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Preparing video…',
+                  style: AppTypography.textStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  'Large videos can take a few seconds',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.textStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildImagePreview() {
     return Stack(
       children: [
@@ -903,6 +962,8 @@ class _FileFieldWidgetState extends State<FileFieldWidget>
                   onDiscarded: _handleRecordingDiscarded,
                   onError: _showSnackBar,
                 )
+              else if (_preparingVideo)
+                _buildPreparingVideoBox()
               else if (_file == null)
                 _buildEmptyBox()
               else if (_attachedKind == AttachmentKind.audio)
