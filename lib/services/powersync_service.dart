@@ -75,6 +75,34 @@ class PowerSyncService {
     }
   }
 
+  static Future<int?> countPendingRecords() async {
+    final db = _db;
+    if (db == null) return 0;
+    try {
+      final pending = await db.get(
+        "SELECT COUNT(*) AS n FROM ps_crud"
+        " WHERE json_extract(data, '\$.type') = 'fieldlog_submission'",
+      );
+      return pending['n'] as int;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<int?> countUnsyncedRecords() async {
+    final db = _db;
+    if (db == null) return 0;
+    final pending = await countPendingRecords();
+    if (pending == null) return null;
+    try {
+      final rejected =
+          await db.get('SELECT COUNT(*) AS n FROM rejected_submissions');
+      return pending + (rejected['n'] as int);
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<void> disconnectPowerSync() async {
     await _connectivitySubscription?.cancel();
     _connectivitySubscription = null;
