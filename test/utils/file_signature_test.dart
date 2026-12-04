@@ -74,6 +74,32 @@ void main() {
     });
   });
 
+  group('headMatchesKind audio', () {
+    test('accepts the audio formats the server accepts', () {
+      final heads = <String, Uint8List>{
+        'mp3 id3': _bytes(latin1.encode('ID3')),
+        'mp3 frame': _bytes([0xFF, 0xFB, 0x50, 0xC0]),
+        'aac adts': _bytes([0xFF, 0xF1, 0x50, 0x40]),
+        'wav': _bytes([...latin1.encode('RIFF'), 0, 0, 0, 0, ...latin1.encode('WAVE')]),
+        'ogg': _bytes(latin1.encode('OggS')),
+        'flac': _bytes(latin1.encode('fLaC')),
+        'webm': _bytes([0x1A, 0x45, 0xDF, 0xA3, 0x9F, 0x42, 0x82, 0x84, ...latin1.encode('webm')]),
+        'm4a': _ftyp('M4A '),
+        'mp4 audio': _ftyp('isom'),
+      };
+      heads.forEach((name, head) {
+        expect(headMatchesKind(head, AttachmentKind.audio), isTrue, reason: name);
+      });
+    });
+
+    test('rejects text, images, QuickTime and 3GP as audio', () {
+      expect(headMatchesKind(_bytes(latin1.encode('This is a plain')), AttachmentKind.audio), isFalse);
+      expect(headMatchesKind(_bytes([0xFF, 0xD8, 0xFF, 0xE0]), AttachmentKind.audio), isFalse);
+      expect(headMatchesKind(_ftyp('qt  '), AttachmentKind.audio), isFalse);
+      expect(headMatchesKind(_ftyp('3gp4'), AttachmentKind.audio), isFalse);
+    });
+  });
+
   test('fileMatchesKind reads the file head and handles missing files', () async {
     final dir = await Directory.systemTemp.createTemp('sig');
     addTearDown(() => dir.delete(recursive: true));

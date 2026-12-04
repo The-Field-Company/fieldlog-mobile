@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:record/record.dart';
 import '../utils/attachment_accepts.dart';
+import '../utils/file_signature.dart';
 import 'location_service.dart';
 
 class AudioPickException implements Exception {
@@ -166,6 +167,12 @@ class _PluginAudioBackend implements AudioBackend {
     if (sourceSize > maxAudioBytes) {
       throw AudioPickException(
         'Audio file too large (max ${maxMbForKind(AttachmentKind.audio)} MB).',
+      );
+    }
+    if (!await fileMatchesKind(sourceFile, AttachmentKind.audio)) {
+      throw const AudioPickException(
+        'This file is not a valid audio file. '
+        'Supported: M4A, MP3, WAV, OGG, OPUS, WEBM, AAC, FLAC.',
       );
     }
 

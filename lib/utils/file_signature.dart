@@ -31,6 +31,8 @@ const Set<String> _videoBrands = {
 
 const Set<String> _quickTimeAtoms = {'moov', 'mdat', 'wide'};
 
+const Set<String> _audioBrands = {'M4A ', 'M4B ', 'MSNV'};
+
 Future<Uint8List> readFileHead(File file) async {
   final raf = await file.open();
   try {
@@ -83,7 +85,22 @@ bool headMatchesKind(Uint8List head, AttachmentKind kind) {
       if (_isVideoBrand(_ftypBrand(head))) return true;
       return _quickTimeAtoms.contains(_ascii(head, 4, 8));
     case AttachmentKind.audio:
-      return true;
+      if (_ascii(head, 0, 3) == 'ID3') return true;
+      if (head.length >= 2 && head[0] == 0xFF && (head[1] & 0xE0) == 0xE0) {
+        return true;
+      }
+      if (_ascii(head, 0, 4) == 'RIFF' && _ascii(head, 8, 12) == 'WAVE') {
+        return true;
+      }
+      if (_ascii(head, 0, 4) == 'OggS' || _ascii(head, 0, 4) == 'fLaC') {
+        return true;
+      }
+      if (_startsWith(head, const [0x1A, 0x45, 0xDF, 0xA3])) {
+        return latin1.decode(head).contains('webm');
+      }
+      final brand = _ftypBrand(head);
+      return _audioBrands.contains(brand) ||
+          (_videoBrands.contains(brand) && brand != 'qt  ');
   }
 }
 
