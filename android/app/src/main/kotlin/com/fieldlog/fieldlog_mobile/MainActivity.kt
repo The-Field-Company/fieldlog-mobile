@@ -83,6 +83,14 @@ class MainActivity : FlutterActivity() {
                             extractVideoThumbnail(path, maxWidth, result)
                         }
                     }
+                    "hasVideoTrack" -> {
+                        val path = call.argument<String>("path")
+                        if (path.isNullOrEmpty()) {
+                            result.success(null)
+                        } else {
+                            checkVideoTrack(path, result)
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -157,6 +165,39 @@ class MainActivity : FlutterActivity() {
                 mainHandler.post {
                     if (!isDestroyed && !isFinishing) {
                         result.success(payload)
+                    }
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            result.success(null)
+        }
+    }
+
+    private fun checkVideoTrack(path: String, result: MethodChannel.Result) {
+        if (mediaExecutor.isShutdown || isDestroyed || isFinishing) {
+            result.success(null)
+            return
+        }
+        try {
+            mediaExecutor.execute {
+                val hasVideo: Boolean? = try {
+                    val retriever = MediaMetadataRetriever()
+                    try {
+                        retriever.setDataSource(path)
+                        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == "yes"
+                    } finally {
+                        try {
+                            retriever.release()
+                        } catch (_: Exception) {
+                        }
+                    }
+                } catch (_: Throwable) {
+                    null
+                }
+
+                mainHandler.post {
+                    if (!isDestroyed && !isFinishing) {
+                        result.success(hasVideo)
                     }
                 }
             }

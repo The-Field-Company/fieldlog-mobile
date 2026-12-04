@@ -74,4 +74,18 @@ class VideoThumbnailService {
     }
     return data;
   }
+
+  @visibleForTesting
+  static Future<bool?> Function(String filePath)? hasVideoTrackOverride;
+
+  static Future<bool?> hasVideoTrack(String filePath) async {
+    if (hasVideoTrackOverride != null) return hasVideoTrackOverride!(filePath);
+    try {
+      return await _channel
+          .invokeMethod<bool>('hasVideoTrack', {'path': filePath})
+          .timeout(const Duration(seconds: 10));
+    } catch (_) {
+      return null;
+    }
+  }
 }

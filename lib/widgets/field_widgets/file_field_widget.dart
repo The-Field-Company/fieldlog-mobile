@@ -8,8 +8,10 @@ import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 import '../../services/audio_service.dart';
 import '../../services/preferences_service.dart';
+import '../../services/video_thumbnail_service.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/attachment_accepts.dart';
+import '../../utils/file_signature.dart';
 import 'audio_preview_card.dart';
 import 'audio_recorder_card.dart';
 import 'video_preview_card.dart';
@@ -154,6 +156,18 @@ class _FileFieldWidgetState extends State<FileFieldWidget>
         return;
       }
 
+      final pickedFile = File(picked.path);
+      if (await pickedFile.length() == 0) {
+        _showSnackBar('Selected photo file is empty.');
+        return;
+      }
+      if (!await fileMatchesKind(pickedFile, AttachmentKind.image)) {
+        _showSnackBar(
+          'This file is not a valid photo. Please choose a JPG, PNG, WEBP, or HEIC image.',
+        );
+        return;
+      }
+
       final id = const Uuid().v4();
       final newPath = '${dir.path}/$id.$ext';
       final saved = await File(picked.path).copy(newPath);
@@ -237,6 +251,16 @@ class _FileFieldWidgetState extends State<FileFieldWidget>
         _showSnackBar(
           'Video too large (max ${formatMaxSizeForKind(AttachmentKind.video)}).',
         );
+        return;
+      }
+      if (!await fileMatchesKind(sourceFile, AttachmentKind.video)) {
+        _showSnackBar(
+          'This file is not a valid video. Supported: MP4, MOV, WEBM.',
+        );
+        return;
+      }
+      if (await VideoThumbnailService.hasVideoTrack(sourceFile.path) == false) {
+        _showSnackBar('This file has no video track.');
         return;
       }
 
