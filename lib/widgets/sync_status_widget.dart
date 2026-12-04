@@ -264,16 +264,8 @@ class _MediaSyncSheet extends StatelessWidget {
                           ],
                         ],
                         if (summary.failedCount > 0) ...[
-                          const SizedBox(height: 8),
-                          TextButton.icon(
-                            onPressed: () => MediaUploadQueueService.retryFailed(),
-                            icon: const Icon(Icons.refresh, size: 16),
-                            label: const Text('Retry failed'),
-                            style: TextButton.styleFrom(
-                              foregroundColor: AppColors.accent,
-                              padding: EdgeInsets.zero,
-                            ),
-                          ),
+                          const SizedBox(height: 12),
+                          _FailedUploadsList(failedCount: summary.failedCount),
                         ],
                         const SizedBox(height: 16),
                         SwitchListTile(
@@ -373,6 +365,120 @@ class _MediaSyncSheet extends StatelessWidget {
   }
 }
 
+class _FailedUploadsList extends StatefulWidget {
+  final int failedCount;
+
+  const _FailedUploadsList({required this.failedCount});
+
+  @override
+  State<_FailedUploadsList> createState() => _FailedUploadsListState();
+}
+
+class _FailedUploadsListState extends State<_FailedUploadsList> {
+  List<FailedUpload> _items = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _FailedUploadsList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.failedCount != widget.failedCount) _load();
+  }
+
+  Future<void> _load() async {
+    final items = await MediaUploadQueueService.listFailed();
+    if (mounted) setState(() => _items = items);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canRetry = _items.any((item) => item.canRetry);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final item in _items)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+              decoration: BoxDecoration(
+                border: Border.all(color: AppColors.borderColor),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.originalName.isNotEmpty
+                              ? item.originalName
+                              : 'Unnamed file',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.textStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        if (item.sessionName.isNotEmpty)
+                          Text(
+                            item.sessionName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.textStyle(
+                              fontSize: 12,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        const SizedBox(height: 2),
+                        Text(
+                          item.lastError.isNotEmpty
+                              ? item.lastError
+                              : 'Upload failed.',
+                          style: AppTypography.textStyle(
+                            fontSize: 12,
+                            color: AppColors.error,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => MediaUploadQueueService.dismissFailed(
+                      item.attachmentId,
+                    ),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.textSecondary,
+                    ),
+                    child: const Text('Dismiss'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        if (canRetry)
+          TextButton.icon(
+            onPressed: () => MediaUploadQueueService.retryFailed(),
+            icon: const Icon(Icons.refresh, size: 16),
+            label: const Text('Retry failed'),
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.accent,
+              padding: EdgeInsets.zero,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 class _PolicyTile extends StatelessWidget {
   final MediaUploadNetworkPolicy value;
   final String title;
@@ -403,7 +509,9 @@ class _PolicyTile extends StatelessWidget {
 
 /// Standalone widget for the success screen that shows sync state as a subtitle line.
 class SyncStatusText extends StatefulWidget {
-  const SyncStatusText({super.key});
+  final String? submissionId;
+
+  const SyncStatusText({super.key, this.submissionId});
 
   @override
   State<SyncStatusText> createState() => _SyncStatusTextState();
@@ -419,6 +527,7 @@ class _SyncStatusTextState extends State<SyncStatusText> {
   bool _rejected = false;
   int? _rejectedBaseline;
   PendingMediaSummary _media = MediaUploadQueueService.currentSummary;
+  PendingMediaSummary? _recordMedia;
 
   @override
   void initState() {
@@ -435,7 +544,9 @@ class _SyncStatusTextState extends State<SyncStatusText> {
     _mediaSubscription = MediaUploadQueueService.summaryStream.listen((summary) {
       if (!mounted) return;
       setState(() => _media = summary);
+      _refreshRecordMedia();
     });
+    _refreshRecordMedia();
 
     final db = PowerSyncService.getPowerSync();
     if (db != null) {
@@ -447,6 +558,17 @@ class _SyncStatusTextState extends State<SyncStatusText> {
       });
     }
     _refresh();
+  }
+
+  Future<void> _refreshRecordMedia() async {
+    final submissionId = widget.submissionId;
+    if (submissionId == null) return;
+    try {
+      final summary =
+          await MediaUploadQueueService.readSubmissionSummary(submissionId);
+      if (!mounted || summary == null) return;
+      setState(() => _recordMedia = summary);
+    } catch (_) {}
   }
 
   Future<void> _refresh() async {
@@ -493,19 +615,24 @@ class _SyncStatusTextState extends State<SyncStatusText> {
     late final Color color;
 
     if (_uploadConfirmed) {
-      if (_media.isPausedForWifi) {
+      final media = widget.submissionId == null ? _media : _recordMedia;
+      if (media == null) {
+        icon = Icons.cloud_upload_outlined;
+        text = 'Observation synced';
+        color = AppColors.accentLight;
+      } else if (media.isPausedForWifi) {
         icon = Icons.wifi_outlined;
         text = 'Observation synced \u2014 media waiting for Wi-Fi';
         color = Colors.orange.shade700;
-      } else if (_media.pendingTotal > 0 && !_connected) {
+      } else if (media.pendingTotal > 0 && !_connected) {
         icon = Icons.cloud_queue_outlined;
         text = 'Observation synced \u2014 media waiting for connection';
         color = Colors.orange.shade700;
-      } else if (_media.pendingTotal > 0) {
+      } else if (media.pendingTotal > 0) {
         icon = Icons.cloud_upload_outlined;
         text = 'Observation synced \u2014 uploading media in background';
         color = AppColors.accentLight;
-      } else if (_media.failedCount > 0) {
+      } else if (media.failedCount > 0) {
         icon = Icons.error_outline;
         text = 'Observation synced \u2014 some media failed to upload';
         color = AppColors.error;

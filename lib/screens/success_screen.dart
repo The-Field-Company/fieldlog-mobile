@@ -4,12 +4,20 @@ import '../theme/app_colors.dart';
 import '../models/session.dart';
 import '../widgets/sync_status_widget.dart';
 
+class SuccessArgs {
+  final Session session;
+  final String? submissionId;
+
+  const SuccessArgs({required this.session, this.submissionId});
+}
+
 class SuccessScreen extends StatelessWidget {
   const SuccessScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final session = ModalRoute.of(context)!.settings.arguments as Session;
+    final args = ModalRoute.of(context)!.settings.arguments as SuccessArgs;
+    final session = args.session;
 
     return Scaffold(
       body: SafeArea(
@@ -46,7 +54,7 @@ class SuccessScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
-                const SyncStatusText(),
+                SyncStatusText(submissionId: args.submissionId),
                 const SizedBox(height: 48),
                 SizedBox(
                   width: double.infinity,

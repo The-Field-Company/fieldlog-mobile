@@ -5,6 +5,7 @@ import 'package:fieldlog_mobile/app_typography.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:uuid/uuid.dart';
 import '../models/session.dart';
+import 'success_screen.dart';
 import '../theme/app_colors.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
@@ -179,7 +180,7 @@ class _FormScreenState extends State<FormScreen> {
     );
   }
 
-  Future<void> _submitToLocal(Map<String, dynamic> data) async {
+  Future<String> _submitToLocal(Map<String, dynamic> data) async {
     final db = PowerSyncService.getPowerSync();
     if (db == null) {
       throw Exception('PowerSync not initialized');
@@ -219,6 +220,7 @@ class _FormScreenState extends State<FormScreen> {
     if (pendingMedia.isNotEmpty) {
       await MediaUploadQueueService.notifyEnqueued(triggerUpload: true);
     }
+    return submissionId;
   }
 
   Future<void> _submitFormData(Map<String, dynamic> data) async {
@@ -229,6 +231,7 @@ class _FormScreenState extends State<FormScreen> {
     );
     transaction.setTag('session_id', _session.id.toString());
 
+    String? submissionId;
     try {
       // Attach location if tracking. Use prefetched fix when fresh, else capture now.
       if (_session.trackLocation) {
@@ -244,7 +247,7 @@ class _FormScreenState extends State<FormScreen> {
         description: 'Insert submission into PowerSync local DB',
       );
       try {
-        await _submitToLocal(data);
+        submissionId = await _submitToLocal(data);
       } finally {
         await submitSpan.finish();
       }
@@ -266,7 +269,11 @@ class _FormScreenState extends State<FormScreen> {
     }
 
     if (!mounted) return;
-    Navigator.pushReplacementNamed(context, '/success', arguments: _session);
+    Navigator.pushReplacementNamed(
+      context,
+      '/success',
+      arguments: SuccessArgs(session: _session, submissionId: submissionId),
+    );
   }
 
   Future<void> _submitTally(Map<String, dynamic> data) async {

@@ -14,6 +14,7 @@ import '../utils/attachment_accepts.dart';
 import 'api_service.dart';
 import 'auth_service.dart';
 import 'connectivity_service.dart';
+import 'powersync_service.dart';
 import 'preferences_service.dart';
 import 'sync_error_service.dart';
 
@@ -131,6 +132,35 @@ class PendingMediaSummary {
   bool get hasActivity => pendingTotal > 0 || failedCount > 0;
   bool get isUploading => uploadingCount > 0;
   bool get isPausedForWifi => pausedWifiCount > 0 && uploadingCount == 0;
+}
+
+const List<String> permanentUploadRejections = [
+  'Content type not allowed',
+  'Uploaded file is empty',
+  'File too large',
+  'Invalid file size',
+  'Local media file is missing',
+];
+
+bool isPermanentUploadRejection(String lastError) =>
+    permanentUploadRejections.any(lastError.startsWith);
+
+class FailedUpload {
+  final String attachmentId;
+  final String submissionId;
+  final String originalName;
+  final String sessionName;
+  final String lastError;
+
+  const FailedUpload({
+    required this.attachmentId,
+    required this.submissionId,
+    required this.originalName,
+    required this.sessionName,
+    required this.lastError,
+  });
+
+  bool get canRetry => !isPermanentUploadRejection(lastError);
 }
 
 class StreamingPutResult {
@@ -373,10 +403,59 @@ class PowerSyncMediaUploadStore implements MediaUploadStore {
 
   @override
   Future<void> retryAllFailed() async {
+    final skip = permanentUploadRejections
+        .map((_) => ' AND last_error NOT LIKE ?')
+        .join();
     await db.execute(
       'UPDATE local_pending_uploads SET status = ?, retry_count = 0, last_error = ? '
-      'WHERE status = ?',
-      [MediaUploadStatus.queued, '', MediaUploadStatus.failedPermanent],
+      'WHERE status = ?$skip',
+      [
+        MediaUploadStatus.queued,
+        '',
+        MediaUploadStatus.failedPermanent,
+        ...permanentUploadRejections.map((m) => '$m%'),
+      ],
+    );
+  }
+
+  Future<List<FailedUpload>> listFailed() async {
+    final rows = await db.getAll(
+      'SELECT u.id, u.submission_id, u.original_name, u.last_error, '
+      'COALESCE(s.name, l.name, \'\') AS session_name '
+      'FROM local_pending_uploads u '
+      'LEFT JOIN fieldlog_session s ON s.id = CAST(u.session_id AS TEXT) '
+      'LEFT JOIN local_sessions l ON l.id = CAST(u.session_id AS TEXT) '
+      'WHERE u.status = ? ORDER BY u.created_at DESC',
+      [MediaUploadStatus.failedPermanent],
+    );
+    return rows
+        .map(
+          (row) => FailedUpload(
+            attachmentId: row['id'] as String,
+            submissionId: row['submission_id'] as String? ?? '',
+            originalName: row['original_name'] as String? ?? '',
+            sessionName: row['session_name'] as String? ?? '',
+            lastError: row['last_error'] as String? ?? '',
+          ),
+        )
+        .toList();
+  }
+
+  Future<PendingMediaSummary> readSubmissionSummary(String submissionId) async {
+    final rows = await db.getAll(
+      'SELECT status, COUNT(*) AS cnt FROM local_pending_uploads '
+      'WHERE submission_id = ? GROUP BY status',
+      [submissionId],
+    );
+    final counts = <String, int>{
+      for (final row in rows)
+        row['status'] as String? ?? '': (row['cnt'] as num?)?.toInt() ?? 0,
+    };
+    return PendingMediaSummary(
+      queuedCount: counts[MediaUploadStatus.queued] ?? 0,
+      uploadingCount: counts[MediaUploadStatus.uploading] ?? 0,
+      pausedWifiCount: counts[MediaUploadStatus.pausedWifi] ?? 0,
+      failedCount: counts[MediaUploadStatus.failedPermanent] ?? 0,
     );
   }
 
@@ -821,6 +900,11 @@ class MediaUploadQueueWorker {
     await store.retryAllFailed();
     await _emitSummary();
     trigger();
+  }
+
+  Future<void> dismissFailed(String attachmentId) async {
+    await store.markDoneAndRemove(attachmentId);
+    await _emitSummary();
   }
 
   void trigger({bool resetBackoff = false}) {
@@ -2061,6 +2145,24 @@ class MediaUploadQueueService {
 
   static Future<void> retryFailed() async {
     await _worker?.retryFailed();
+  }
+
+  static Future<void> dismissFailed(String attachmentId) async {
+    await _worker?.dismissFailed(attachmentId);
+  }
+
+  static Future<List<FailedUpload>> listFailed() async {
+    final db = PowerSyncService.getPowerSync();
+    if (db == null) return const [];
+    return PowerSyncMediaUploadStore(db).listFailed();
+  }
+
+  static Future<PendingMediaSummary?> readSubmissionSummary(
+    String submissionId,
+  ) async {
+    final db = PowerSyncService.getPowerSync();
+    if (db == null) return null;
+    return PowerSyncMediaUploadStore(db).readSubmissionSummary(submissionId);
   }
 
   static void trigger() {
