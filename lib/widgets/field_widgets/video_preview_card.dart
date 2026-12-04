@@ -265,7 +265,12 @@ class _VideoPlayerDialogState extends State<_VideoPlayerDialog> {
   @override
   void initState() {
     super.initState();
-    _controller = VideoPlayerController.file(File(widget.filePath));
+    _controller = VideoPlayerController.file(
+      File(widget.filePath),
+      viewType: Platform.isAndroid
+          ? VideoViewType.platformView
+          : VideoViewType.textureView,
+    );
     _init();
   }
 
