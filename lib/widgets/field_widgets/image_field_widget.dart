@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fieldlog_mobile/app_typography.dart';
 import '../../theme/app_colors.dart';
+import '../network_image_view.dart';
 
 class ImageFieldWidget extends StatelessWidget {
   final String imageLink;
@@ -31,8 +31,8 @@ class ImageFieldWidget extends StatelessWidget {
             ),
           ClipRRect(
             borderRadius: BorderRadius.circular(8),
-            child: CachedNetworkImage(
-              imageUrl: imageLink,
+            child: NetworkImageView(
+              url: imageLink,
               width: double.infinity,
               fit: BoxFit.contain,
               placeholder: (context, url) => Container(

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fieldlog_mobile/app_typography.dart';
 import '../../models/survey_element.dart';
 import '../../theme/app_colors.dart';
+import '../network_image_view.dart';
 
 class ImagePickerFieldWidget extends StatefulWidget {
   final String label;
@@ -131,8 +131,8 @@ class _ImagePickerFieldWidgetState extends State<ImagePickerFieldWidget> {
             children: [
               // Image
               if (choice.imageLink != null && choice.imageLink!.isNotEmpty)
-                CachedNetworkImage(
-                  imageUrl: choice.imageLink!,
+                NetworkImageView(
+                  url: choice.imageLink!,
                   fit: BoxFit.cover,
                   placeholder: (context, url) => Container(
                     color: Colors.grey.shade100,
