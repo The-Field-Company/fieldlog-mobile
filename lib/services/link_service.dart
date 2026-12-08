@@ -2,7 +2,6 @@ import 'package:flutter/services.dart';
 
 class LinkService {
   static const MethodChannel _channel = MethodChannel('com.fieldlog/links');
-  static const privacyPolicyUrl = 'https://fieldlog.thefieldco.com/privacy';
 
   static Future<bool> openUrl(String url) async {
     try {
