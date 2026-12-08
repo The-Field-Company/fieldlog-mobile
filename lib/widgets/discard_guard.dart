@@ -60,12 +60,6 @@ Future<bool> showDiscardSheet(BuildContext context) async {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Icon(
-              Icons.delete_outline,
-              size: 32,
-              color: Colors.orange.shade700,
-            ),
-            const SizedBox(height: 16),
             Text(
               'Discard this observation?',
               textAlign: TextAlign.center,
