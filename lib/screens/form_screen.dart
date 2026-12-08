@@ -152,7 +152,7 @@ class _FormScreenState extends State<FormScreen> {
     if (v == null) return false;
     if (v is String) return v.trim().isNotEmpty;
     if (v is Iterable) return v.isNotEmpty;
-    if (v is Map) return v.isNotEmpty;
+    if (v is Map) return v.values.any(_hasValue);
     return true;
   }
 

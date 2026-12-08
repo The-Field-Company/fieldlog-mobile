@@ -29,11 +29,14 @@ class _DiscardGuardState extends State<DiscardGuard> {
       return;
     }
     _asking = true;
-    final discard = await showDiscardSheet(context);
-    _asking = false;
-    if (!discard || !mounted) return;
-    await widget.onDiscard();
-    if (mounted) navigator.pop(result);
+    try {
+      final discard = await showDiscardSheet(context);
+      if (!discard || !mounted) return;
+      await widget.onDiscard();
+      if (mounted) navigator.pop(result);
+    } finally {
+      _asking = false;
+    }
   }
 
   @override
