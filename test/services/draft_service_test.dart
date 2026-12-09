@@ -77,7 +77,7 @@ void main() {
 
   test("hides another user's draft", () async {
     SharedPreferences.setMockInitialValues({
-      'form_draft_1': jsonEncode({
+      'form_draft_someone-else_1': jsonEncode({
         'session': _session(1).toJson(),
         'data': {'notes': 'theirs'},
         'page': 0,
@@ -86,6 +86,13 @@ void main() {
       }),
     });
     expect(await DraftService.load(1), isNull);
+    expect(await DraftService.latest(), isNull);
+  });
+
+  test('latest skips a draft whose only attachment is gone', () async {
+    await DraftService.save(_session(1), {
+      'photo': {'file_path': '${dir.path}/gone.jpg'},
+    }, 0);
     expect(await DraftService.latest(), isNull);
   });
 }

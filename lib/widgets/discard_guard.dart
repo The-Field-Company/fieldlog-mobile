@@ -7,6 +7,7 @@ class DiscardGuard extends StatefulWidget {
   final Future<void> Function() onDiscard;
   final bool Function()? isBusy;
   final Future<void> Function()? onSaveDraft;
+  final bool Function()? canSaveDraft;
   final Widget child;
 
   const DiscardGuard({
@@ -15,6 +16,7 @@ class DiscardGuard extends StatefulWidget {
     required this.onDiscard,
     this.isBusy,
     this.onSaveDraft,
+    this.canSaveDraft,
     required this.child,
   });
 
@@ -36,7 +38,8 @@ class _DiscardGuardState extends State<DiscardGuard> {
     try {
       final choice = await showDiscardSheet(
         context,
-        canSaveDraft: widget.onSaveDraft != null,
+        canSaveDraft:
+            widget.onSaveDraft != null && (widget.canSaveDraft?.call() ?? true),
       );
       if (choice == DiscardChoice.keepEditing || !mounted) return;
       if (choice == DiscardChoice.saveDraft) {
@@ -80,7 +83,9 @@ Future<DiscardChoice> showDiscardSheet(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Discard this observation?',
+              canSaveDraft
+                  ? 'Leave this observation?'
+                  : 'Discard this observation?',
               textAlign: TextAlign.center,
               style: AppTypography.textStyle(
                 fontSize: 18,
@@ -90,7 +95,9 @@ Future<DiscardChoice> showDiscardSheet(
             ),
             const SizedBox(height: 8),
             Text(
-              'All data and attached media will be deleted.',
+              canSaveDraft
+                  ? 'Save it as a draft to finish later. Discard deletes all data and attached media.'
+                  : 'All data and attached media will be deleted.',
               textAlign: TextAlign.center,
               style: AppTypography.textStyle(
                 fontSize: 15,

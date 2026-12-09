@@ -70,7 +70,7 @@ class DraftService {
 
   static String? get _currentUser => AuthService.getUsername();
 
-  static String _key(int sessionId) => '$_prefix$sessionId';
+  static String _key(int sessionId) => '$_prefix${_currentUser ?? ''}_$sessionId';
 
   static Future<void> save(
     Session session,
@@ -106,15 +106,32 @@ class DraftService {
   }
 
   static Future<FormDraft?> latest() async {
-    final drafts = (await _all()).where((d) => d.owner == _currentUser).toList();
+    final drafts = [
+      for (final d in await _mine())
+        if ((d.data..removeWhere((_, v) => _hasMissingFile(v))).values.any(
+          hasFormValue,
+        ))
+          d,
+    ];
     if (drafts.isEmpty) return null;
     drafts.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     return drafts.first;
   }
 
   static Future<List<String>> filePaths() async {
-    final drafts = await _all();
-    return [for (final d in drafts) ...formFilePaths(d.data)];
+    return [for (final d in await _mine()) ...formFilePaths(d.data)];
+  }
+
+  static Future<void> removeOtherUsersDrafts() async {
+    final user = _currentUser;
+    if (user == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    for (final key in prefs.getKeys().where((k) => k.startsWith(_prefix))) {
+      final draft = _decode(prefs.getString(key));
+      if (draft != null && draft.owner == user) continue;
+      if (draft != null) await _deleteFiles(draft);
+      await prefs.remove(key);
+    }
   }
 
   static Future<void> clear(int sessionId) async {
@@ -125,17 +142,26 @@ class DraftService {
 
   static Future<void> clearAll() async {
     final prefs = await SharedPreferences.getInstance();
-    for (final path in await filePaths()) {
-      try {
-        final file = File(path);
-        if (await file.exists()) await file.delete();
-      } catch (_) {}
+    for (final draft in await _all()) {
+      await _deleteFiles(draft);
     }
     for (final key in prefs.getKeys().where((k) => k.startsWith(_prefix))) {
       await prefs.remove(key);
     }
     changes.value++;
   }
+
+  static Future<void> _deleteFiles(FormDraft draft) async {
+    for (final path in formFilePaths(draft.data)) {
+      try {
+        final file = File(path);
+        if (await file.exists()) await file.delete();
+      } catch (_) {}
+    }
+  }
+
+  static Future<List<FormDraft>> _mine() async =>
+      (await _all()).where((d) => d.owner == _currentUser).toList();
 
   static Future<List<FormDraft>> _all() async {
     final prefs = await SharedPreferences.getInstance();

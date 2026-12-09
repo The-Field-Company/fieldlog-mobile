@@ -2121,6 +2121,7 @@ class MediaUploadQueueService {
   static Future<void> _sweepOrphanMedia(MediaUploadStore store) async {
     try {
       final directory = await getApplicationDocumentsDirectory();
+      await DraftService.removeOtherUsersDrafts();
       final referenced = [
         ...await store.listAllLocalPaths(),
         ...await DraftService.filePaths(),

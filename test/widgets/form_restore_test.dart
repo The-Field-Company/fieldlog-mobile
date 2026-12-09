@@ -17,7 +17,12 @@ void main() {
                 'type': 'select',
                 'key': 'sex',
                 'label': 'Sex',
-                'options': ['male', 'female'],
+                'data': {
+                  'values': [
+                    {'label': 'Male', 'value': 'male'},
+                    {'label': 'Female', 'value': 'female'},
+                  ],
+                },
               },
             ],
             initialData: const {'species': 'Lion', 'count': 4, 'sex': 'female'},
@@ -28,9 +33,49 @@ void main() {
     );
     expect(find.text('Lion'), findsOneWidget);
     expect(find.text('4'), findsOneWidget);
+    expect(find.text('Female'), findsOneWidget);
     await tester.tap(find.text('Submit'));
     await tester.pumpAndSettle();
     expect(submitted, {'species': 'Lion', 'count': 4, 'sex': 'female'});
+  });
+
+  testWidgets('FormKit drops a removed choice and clamps the slider',
+      (tester) async {
+    Map<String, dynamic>? submitted;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: FormkitRenderer(
+            components: const [
+              {
+                'type': 'select',
+                'key': 'habitat',
+                'label': 'Habitat',
+                'data': {
+                  'values': [
+                    {'label': 'Riverine', 'value': 'riverine'},
+                  ],
+                },
+              },
+              {
+                'type': 'range',
+                'key': 'confidence',
+                'label': 'Confidence',
+                'min': 0,
+                'max': 50,
+                'step': 10,
+              },
+            ],
+            initialData: const {'habitat': 'wetland', 'confidence': 70},
+            onSubmit: (data) async => submitted = data,
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Submit'));
+    await tester.pumpAndSettle();
+    expect(submitted, {'confidence': 50.0});
   });
 
   testWidgets('SurveyJS reopens on the saved page with its values',

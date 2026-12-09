@@ -8,6 +8,7 @@ void main() {
   late int discards;
   late bool busy;
   late int saves;
+  late bool canSave;
 
   Future<void> openForm(WidgetTester tester, {bool drafts = false}) async {
     await tester.pumpWidget(
@@ -24,6 +25,7 @@ void main() {
                       onDiscard: () async => discards++,
                       isBusy: () => busy,
                       onSaveDraft: drafts ? () async => saves++ : null,
+                      canSaveDraft: () => canSave,
                       child: Scaffold(
                         appBar: AppBar(title: const Text('Form')),
                         body: FormkitRenderer(
@@ -60,6 +62,7 @@ void main() {
     discards = 0;
     busy = false;
     saves = 0;
+    canSave = true;
   });
 
   testWidgets('empty form leaves at once', (tester) async {
@@ -84,17 +87,29 @@ void main() {
     expect(find.text('Save as draft'), findsNothing);
   });
 
-  testWidgets('filled form asks; Save as draft leaves and keeps data',
+  testWidgets('filled form asks; Save as draft saves and leaves',
       (tester) async {
     await openForm(tester, drafts: true);
     await tester.enterText(find.byType(TextFormField), 'zebra');
     await tester.pageBack();
     await tester.pumpAndSettle();
+    expect(find.text('Leave this observation?'), findsOneWidget);
     await tester.tap(find.text('Save as draft'));
     await tester.pumpAndSettle();
     expect(find.text('Open'), findsOneWidget);
     expect(saves, 1);
     expect(discards, 0);
+  });
+
+  testWidgets('Save as draft is hidden while it cannot keep the data',
+      (tester) async {
+    canSave = false;
+    await openForm(tester, drafts: true);
+    await tester.enterText(find.byType(TextFormField), 'zebra');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Discard this observation?'), findsOneWidget);
+    expect(find.text('Save as draft'), findsNothing);
   });
 
   testWidgets('filled form asks; Discard leaves', (tester) async {

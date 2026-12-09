@@ -42,6 +42,22 @@ class _FormkitRendererState extends State<FormkitRenderer> {
     _parsed = widget.components
         .map((c) => FormComponent.fromJson(c as Map<String, dynamic>))
         .toList();
+    _dropStaleValues();
+  }
+
+  void _dropStaleValues() {
+    for (final comp in _parsed) {
+      final v = _data[comp.key];
+      if (v == null) continue;
+      if ((comp.type == 'select' || comp.type == 'radio') &&
+          !comp.options.any((o) => o.value == v.toString())) {
+        _data.remove(comp.key);
+      } else if (comp.type == 'range' && v is num) {
+        final min = (comp.min ?? 0).toDouble();
+        final max = (comp.max ?? 100).toDouble();
+        _data[comp.key] = v.toDouble().clamp(min, max);
+      }
+    }
   }
 
   @override

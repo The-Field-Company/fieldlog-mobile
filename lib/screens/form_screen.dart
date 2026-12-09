@@ -110,7 +110,9 @@ class _FormScreenState extends State<FormScreen> with WidgetsBindingObserver {
   Future<void> _closeDraft() async {
     _draftClosed = true;
     _draftTimer?.cancel();
-    await DraftService.clear(_session.id);
+    try {
+      await DraftService.clear(_session.id);
+    } catch (_) {}
   }
 
   @override
@@ -568,6 +570,7 @@ class _FormScreenState extends State<FormScreen> with WidgetsBindingObserver {
       onDiscard: _discardDraft,
       isBusy: () => _submitting,
       onSaveDraft: _usesDrafts ? _saveDraft : null,
+      canSaveDraft: () => !AudioService.isRecording,
       child: Scaffold(
         appBar: AppBar(
           title: Text(_session.name),
