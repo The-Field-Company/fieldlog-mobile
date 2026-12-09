@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:fieldlog_mobile/app_typography.dart';
 import '../models/form_component.dart';
@@ -33,6 +35,7 @@ class _FormkitRendererState extends State<FormkitRenderer> {
   final _formKey = GlobalKey<FormState>();
   final Map<String, dynamic> _data = {};
   late List<FormComponent> _parsed;
+  int _schemaVersion = 0;
   bool _submitting = false;
 
   @override
@@ -42,31 +45,41 @@ class _FormkitRendererState extends State<FormkitRenderer> {
     _parsed = widget.components
         .map((c) => FormComponent.fromJson(c as Map<String, dynamic>))
         .toList();
-    _dropStaleValues();
+    if (_dropStaleValues()) widget.onDataChanged?.call(Map.from(_data));
   }
 
-  void _dropStaleValues() {
+  bool _dropStaleValues() {
+    var changed = false;
     for (final comp in _parsed) {
       final v = _data[comp.key];
       if (v == null) continue;
       if ((comp.type == 'select' || comp.type == 'radio') &&
           !comp.options.any((o) => o.value == v.toString())) {
         _data.remove(comp.key);
+        changed = true;
       } else if (comp.type == 'range' && v is num) {
         final min = (comp.min ?? 0).toDouble();
         final max = (comp.max ?? 100).toDouble();
-        _data[comp.key] = v.toDouble().clamp(min, max);
+        final clamped = v.toDouble().clamp(min, max);
+        if (clamped != v) {
+          _data[comp.key] = clamped;
+          changed = true;
+        }
       }
     }
+    return changed;
   }
 
   @override
   void didUpdateWidget(FormkitRenderer oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(widget.components, oldWidget.components)) {
+    if (!identical(widget.components, oldWidget.components) &&
+        jsonEncode(widget.components) != jsonEncode(oldWidget.components)) {
       _parsed = widget.components
           .map((c) => FormComponent.fromJson(c as Map<String, dynamic>))
           .toList();
+      _schemaVersion++;
+      if (_dropStaleValues()) widget.onDataChanged?.call(Map.from(_data));
     }
   }
 
@@ -265,7 +278,13 @@ class _FormkitRendererState extends State<FormkitRenderer> {
                 canRequestFocus: !_submitting,
                 child: ListView(
                   padding: const EdgeInsets.all(24),
-                  children: components.map(_buildField).toList(),
+                  children: [
+                    for (final c in components)
+                      KeyedSubtree(
+                        key: ValueKey('$_schemaVersion/${c.key}'),
+                        child: _buildField(c),
+                      ),
+                  ],
                 ),
               ),
             ),

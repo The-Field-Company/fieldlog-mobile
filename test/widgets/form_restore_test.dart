@@ -78,6 +78,39 @@ void main() {
     expect(submitted, {'confidence': 50.0});
   });
 
+  testWidgets('FormKit drops a choice removed by a session refresh',
+      (tester) async {
+    Map<String, dynamic>? latest;
+    Widget form(List<String> values) => MaterialApp(
+          home: Scaffold(
+            body: FormkitRenderer(
+              components: [
+                {
+                  'type': 'select',
+                  'key': 'habitat',
+                  'label': 'Habitat',
+                  'data': {
+                    'values': [
+                      for (final v in values) {'label': v, 'value': v},
+                    ],
+                  },
+                },
+              ],
+              initialData: const {'habitat': 'wetland'},
+              onDataChanged: (d) => latest = d,
+              onSubmit: (_) async {},
+            ),
+          ),
+        );
+    await tester.pumpWidget(form(['wetland', 'riverine']));
+    expect(find.text('wetland'), findsOneWidget);
+    await tester.pumpWidget(form(['riverine']));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.text('wetland'), findsNothing);
+    expect(latest, isNot(contains('habitat')));
+  });
+
   testWidgets('SurveyJS reopens on the saved page with its values',
       (tester) async {
     final pages = <int>[];
