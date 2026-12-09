@@ -16,7 +16,7 @@ import '../services/media_upload_queue_service.dart';
 import '../services/powersync_service.dart';
 import '../services/preferences_service.dart';
 import '../services/location_service.dart';
-import '../services/tally_icon_cache.dart';
+import '../services/form_image_cache.dart';
 import '../widgets/formkit_renderer.dart';
 import '../widgets/tally_renderer.dart';
 import '../widgets/surveyjs_renderer.dart';
@@ -55,7 +55,7 @@ class _FormScreenState extends State<FormScreen> {
     if (_session.formMode == 'tally' && !_tallyCountsLoaded) {
       _loadTallyCounts();
     }
-    unawaited(TallyIconCache.precache([_session]));
+    unawaited(FormImageCache.precache([_session]));
     _refreshSession();
   }
 
@@ -108,7 +108,7 @@ class _FormScreenState extends State<FormScreen> {
     try {
       final fresh = await ApiService.getSession(_session.id.toString());
       await PreferencesService.cacheSession(fresh);
-      unawaited(TallyIconCache.precache([fresh]));
+      unawaited(FormImageCache.precache([fresh]));
       if (!mounted) return;
       setState(() => _session = fresh);
       if (fresh.trackLocation) _startLocation();

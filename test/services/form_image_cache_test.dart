@@ -1,8 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fieldlog_mobile/models/session.dart';
-import 'package:fieldlog_mobile/services/tally_icon_cache.dart';
+import 'package:fieldlog_mobile/services/form_image_cache.dart';
 
-Session _session(String mode, List<Map<String, dynamic>> components) =>
+Session _session(
+  String mode,
+  List<Map<String, dynamic>> components, {
+  Map<String, dynamic>? schema,
+}) =>
     Session(
       id: 1,
       name: 's',
@@ -10,6 +14,7 @@ Session _session(String mode, List<Map<String, dynamic>> components) =>
       formConfig: <String, dynamic>{
         'form_mode': mode,
         'components': components,
+        'schema': ?schema,
       },
       isActive: true,
       isPublic: false,
@@ -17,7 +22,7 @@ Session _session(String mode, List<Map<String, dynamic>> components) =>
     );
 
 void main() {
-  setUp(TallyIconCache.resetForTest);
+  setUp(FormImageCache.resetForTest);
 
   final tally = _session('tally', [
     <String, dynamic>{
@@ -34,18 +39,37 @@ void main() {
   ]);
 
   test('collects group and child icon urls once', () {
-    expect(TallyIconCache.iconUrls([tally]), {
+    expect(FormImageCache.imageUrls([tally]), {
       'https://x/buffalo.svg',
       'https://x/zebra.png',
       'https://x/lion.svg',
     });
   });
 
-  test('ignores non-tally sessions', () {
-    final form = _session('formkit', [
-      <String, dynamic>{'key': 'a', 'image': 'https://x/a.png'},
-    ]);
-    expect(TallyIconCache.iconUrls([form]), isEmpty);
+  test('collects surveyjs image and choice image links', () {
+    final survey = _session('surveyjs', [], schema: <String, dynamic>{
+      'pages': [
+        <String, dynamic>{
+          'elements': [
+            <String, dynamic>{'type': 'image', 'imageLink': 'https://x/map.jpg'},
+            <String, dynamic>{
+              'type': 'imagepicker',
+              'choices': [
+                <String, dynamic>{'value': 'a', 'imageLink': 'https://x/a.svg'},
+                <String, dynamic>{'value': 'b', 'imageLink': 'https://x/b.png'},
+                'plain',
+              ],
+            },
+            <String, dynamic>{'type': 'text', 'name': 'q'},
+          ],
+        },
+      ],
+    });
+    expect(FormImageCache.imageUrls([survey]), {
+      'https://x/map.jpg',
+      'https://x/a.svg',
+      'https://x/b.png',
+    });
   });
 
   test('fetches each icon once and retries failures', () async {
@@ -57,16 +81,16 @@ void main() {
       return null;
     }
 
-    await TallyIconCache.precache([tally], fetch: fetch);
+    await FormImageCache.precache([tally], fetch: fetch);
     expect(fetched.length, 3);
 
     fetched.clear();
     offline = false;
-    await TallyIconCache.precache([tally], fetch: fetch);
+    await FormImageCache.precache([tally], fetch: fetch);
     expect(fetched, ['https://x/lion.svg']);
 
     fetched.clear();
-    await TallyIconCache.precache([tally], fetch: fetch);
+    await FormImageCache.precache([tally], fetch: fetch);
     expect(fetched, isEmpty);
   });
 }
