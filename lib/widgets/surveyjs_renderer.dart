@@ -25,11 +25,13 @@ import 'field_widgets/image_picker_field_widget.dart';
 class SurveyjsRenderer extends StatefulWidget {
   final Map<String, dynamic> schema;
   final Future<void> Function(Map<String, dynamic> data) onSubmit;
+  final ValueChanged<Map<String, dynamic>>? onDataChanged;
 
   const SurveyjsRenderer({
     super.key,
     required this.schema,
     required this.onSubmit,
+    this.onDataChanged,
   });
 
   @override
@@ -85,6 +87,7 @@ class _SurveyjsRendererState extends State<SurveyjsRenderer> {
     setState(() {
       _data[name] = value;
     });
+    widget.onDataChanged?.call(Map.from(_data));
   }
 
   Future<void> _submit() async {
@@ -291,6 +294,7 @@ class _SurveyjsRendererState extends State<SurveyjsRenderer> {
                 _data[element.name] = v;
               }
             });
+            widget.onDataChanged?.call(Map.from(_data));
           },
         );
       default:

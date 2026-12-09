@@ -14,11 +14,13 @@ import 'field_widgets/file_field_widget.dart';
 class FormkitRenderer extends StatefulWidget {
   final List<dynamic> components;
   final Future<void> Function(Map<String, dynamic> data) onSubmit;
+  final ValueChanged<Map<String, dynamic>>? onDataChanged;
 
   const FormkitRenderer({
     super.key,
     required this.components,
     required this.onSubmit,
+    this.onDataChanged,
   });
 
   @override
@@ -49,6 +51,11 @@ class _FormkitRendererState extends State<FormkitRenderer> {
     }
   }
 
+  void _set(String key, dynamic value) {
+    _data[key] = value;
+    widget.onDataChanged?.call(Map.from(_data));
+  }
+
   Future<void> _submit() async {
     if (_submitting) return;
     if (!_formKey.currentState!.validate()) return;
@@ -69,7 +76,7 @@ class _FormkitRendererState extends State<FormkitRenderer> {
           placeholder: comp.placeholder,
           isRequired: comp.isRequired,
           maxLines: 4,
-          onChanged: (v) => _data[comp.key] = v,
+          onChanged: (v) => _set(comp.key, v),
         );
       case 'email':
         return FieldTextInput(
@@ -77,7 +84,7 @@ class _FormkitRendererState extends State<FormkitRenderer> {
           placeholder: comp.placeholder,
           isRequired: comp.isRequired,
           keyboardType: TextInputType.emailAddress,
-          onChanged: (v) => _data[comp.key] = v,
+          onChanged: (v) => _set(comp.key, v),
         );
       case 'url':
         return FieldTextInput(
@@ -85,7 +92,7 @@ class _FormkitRendererState extends State<FormkitRenderer> {
           placeholder: comp.placeholder,
           isRequired: comp.isRequired,
           keyboardType: TextInputType.url,
-          onChanged: (v) => _data[comp.key] = v,
+          onChanged: (v) => _set(comp.key, v),
         );
       case 'tel':
         return FieldTextInput(
@@ -93,7 +100,7 @@ class _FormkitRendererState extends State<FormkitRenderer> {
           placeholder: comp.placeholder,
           isRequired: comp.isRequired,
           keyboardType: TextInputType.phone,
-          onChanged: (v) => _data[comp.key] = v,
+          onChanged: (v) => _set(comp.key, v),
         );
       case 'number':
         return FieldTextInput(
@@ -101,7 +108,7 @@ class _FormkitRendererState extends State<FormkitRenderer> {
           placeholder: comp.placeholder,
           isRequired: comp.isRequired,
           keyboardType: TextInputType.number,
-          onChanged: (v) => _data[comp.key] = num.tryParse(v) ?? v,
+          onChanged: (v) => _set(comp.key, num.tryParse(v) ?? v),
         );
       case 'range':
         return FieldSlider(
@@ -109,45 +116,45 @@ class _FormkitRendererState extends State<FormkitRenderer> {
           min: comp.min ?? 0,
           max: comp.max ?? 100,
           step: comp.step ?? 1,
-          onChanged: (v) => _data[comp.key] = v,
+          onChanged: (v) => _set(comp.key, v),
         );
       case 'date':
         return FieldDatePicker(
           label: comp.label,
           isRequired: comp.isRequired,
-          onChanged: (v) => _data[comp.key] = v,
+          onChanged: (v) => _set(comp.key, v),
         );
       case 'time':
         return FieldTimePicker(
           label: comp.label,
           isRequired: comp.isRequired,
-          onChanged: (v) => _data[comp.key] = v,
+          onChanged: (v) => _set(comp.key, v),
         );
       case 'datetime':
         return FieldTimePicker(
           label: comp.label,
           isRequired: comp.isRequired,
           includeDate: true,
-          onChanged: (v) => _data[comp.key] = v,
+          onChanged: (v) => _set(comp.key, v),
         );
       case 'select':
         return FieldDropdown(
           label: comp.label,
           isRequired: comp.isRequired,
           options: comp.options.map((o) => MapEntry(o.value, o.label)).toList(),
-          onChanged: (v) => _data[comp.key] = v,
+          onChanged: (v) => _set(comp.key, v),
         );
       case 'radio':
         return FieldRadioGroup(
           label: comp.label,
           isRequired: comp.isRequired,
           options: comp.options.map((o) => MapEntry(o.value, o.label)).toList(),
-          onChanged: (v) => _data[comp.key] = v,
+          onChanged: (v) => _set(comp.key, v),
         );
       case 'checkbox':
         return FieldCheckbox(
           label: comp.label,
-          onChanged: (v) => _data[comp.key] = v,
+          onChanged: (v) => _set(comp.key, v),
         );
       case 'file':
         return FileFieldWidget(
@@ -161,6 +168,7 @@ class _FormkitRendererState extends State<FormkitRenderer> {
             } else {
               _data[comp.key] = v;
             }
+            widget.onDataChanged?.call(Map.from(_data));
           },
         );
       case 'color':
@@ -203,7 +211,7 @@ class _FormkitRendererState extends State<FormkitRenderer> {
           label: comp.label,
           placeholder: comp.placeholder,
           isRequired: comp.isRequired,
-          onChanged: (v) => _data[comp.key] = v,
+          onChanged: (v) => _set(comp.key, v),
         );
     }
   }

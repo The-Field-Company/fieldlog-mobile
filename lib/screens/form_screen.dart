@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:fieldlog_mobile/app_typography.dart';
@@ -8,6 +9,7 @@ import '../models/session.dart';
 import 'success_screen.dart';
 import '../theme/app_colors.dart';
 import '../services/api_service.dart';
+import '../services/audio_service.dart';
 import '../services/auth_service.dart';
 import '../services/media_upload_queue_service.dart';
 import '../services/powersync_service.dart';
@@ -17,6 +19,7 @@ import '../widgets/formkit_renderer.dart';
 import '../widgets/tally_renderer.dart';
 import '../widgets/surveyjs_renderer.dart';
 import '../widgets/sync_status_widget.dart';
+import '../widgets/discard_guard.dart';
 
 class FormScreen extends StatefulWidget {
   const FormScreen({super.key});
@@ -35,6 +38,8 @@ class _FormScreenState extends State<FormScreen> {
   bool _locationStarted = false;
   Map<String, dynamic>? _cachedLocation;
   DateTime? _locationCapturedAt;
+  Map<String, dynamic> _formData = {};
+  bool _submitting = false;
 
   @override
   void didChangeDependencies() {
@@ -141,6 +146,38 @@ class _FormScreenState extends State<FormScreen> {
     return _cachedLocation;
   }
 
+  bool _hasUnsavedInput() =>
+      AudioService.isRecording || _formData.values.any(_hasValue);
+
+  static bool _hasValue(dynamic v) {
+    if (v == null) return false;
+    if (v is String) return v.trim().isNotEmpty;
+    if (v is Iterable) return v.isNotEmpty;
+    if (v is Map) return v.values.any(_hasValue);
+    return true;
+  }
+
+  Future<void> _discardDraft() async {
+    final paths = <String>[];
+    void collect(dynamic v) {
+      if (v is Map) {
+        final path = v['file_path'];
+        if (path is String && path.isNotEmpty) paths.add(path);
+      } else if (v is Iterable) {
+        v.forEach(collect);
+      }
+    }
+
+    _formData.values.forEach(collect);
+    _formData = {};
+    for (final path in paths) {
+      try {
+        final file = File(path);
+        if (await file.exists()) await file.delete();
+      } catch (_) {}
+    }
+  }
+
   void _onSyncTransition(SyncStateTransition transition) {
     if (!mounted) return;
 
@@ -232,6 +269,7 @@ class _FormScreenState extends State<FormScreen> {
     transaction.setTag('session_id', _session.id.toString());
 
     String? submissionId;
+    _submitting = true;
     try {
       // Attach location if tracking. Use prefetched fix when fresh, else capture now.
       if (_session.trackLocation) {
@@ -252,6 +290,7 @@ class _FormScreenState extends State<FormScreen> {
         await submitSpan.finish();
       }
     } catch (e, stackTrace) {
+      _submitting = false;
       transaction.throwable = e;
       await Sentry.captureException(
         e,
@@ -341,6 +380,7 @@ class _FormScreenState extends State<FormScreen> {
           return SurveyjsRenderer(
             schema: _session.schema!,
             onSubmit: _submitFormData,
+            onDataChanged: (data) => _formData = data,
           );
         }
         return const Center(child: Text('No survey schema found'));
@@ -349,6 +389,7 @@ class _FormScreenState extends State<FormScreen> {
         return FormkitRenderer(
           components: _session.components,
           onSubmit: _submitFormData,
+          onDataChanged: (data) => _formData = data,
         );
     }
   }
@@ -454,22 +495,27 @@ class _FormScreenState extends State<FormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_session.name),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: SyncStatusWidget(onTransition: _onSyncTransition),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          const UploadProgressBar(),
-          _buildLocationIndicator(),
-          Expanded(child: _buildRenderer()),
-        ],
+    return DiscardGuard(
+      needsConfirm: _hasUnsavedInput,
+      onDiscard: _discardDraft,
+      isBusy: () => _submitting,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(_session.name),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: SyncStatusWidget(onTransition: _onSyncTransition),
+            ),
+          ],
+        ),
+        body: Column(
+          children: [
+            const UploadProgressBar(),
+            _buildLocationIndicator(),
+            Expanded(child: _buildRenderer()),
+          ],
+        ),
       ),
     );
   }
