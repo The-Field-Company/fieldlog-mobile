@@ -27,7 +27,9 @@ class _FieldDropdownState extends State<FieldDropdown> {
   @override
   void initState() {
     super.initState();
-    _value = widget.initialValue;
+    _value = widget.options.any((o) => o.key == widget.initialValue)
+        ? widget.initialValue
+        : null;
   }
 
   @override

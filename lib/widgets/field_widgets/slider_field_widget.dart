@@ -30,7 +30,9 @@ class _FieldSliderState extends State<FieldSlider> {
   @override
   void initState() {
     super.initState();
-    _value = widget.initialValue ?? widget.min.toDouble();
+    _value = (widget.initialValue ?? widget.min.toDouble())
+        .clamp(widget.min.toDouble(), widget.max.toDouble())
+        .toDouble();
   }
 
   @override

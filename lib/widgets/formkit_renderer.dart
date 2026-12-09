@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:fieldlog_mobile/app_typography.dart';
 import '../models/form_component.dart';
@@ -15,12 +17,14 @@ class FormkitRenderer extends StatefulWidget {
   final List<dynamic> components;
   final Future<void> Function(Map<String, dynamic> data) onSubmit;
   final ValueChanged<Map<String, dynamic>>? onDataChanged;
+  final Map<String, dynamic>? initialData;
 
   const FormkitRenderer({
     super.key,
     required this.components,
     required this.onSubmit,
     this.onDataChanged,
+    this.initialData,
   });
 
   @override
@@ -36,18 +40,47 @@ class _FormkitRendererState extends State<FormkitRenderer> {
   @override
   void initState() {
     super.initState();
+    _data.addAll(widget.initialData ?? const {});
     _parsed = widget.components
         .map((c) => FormComponent.fromJson(c as Map<String, dynamic>))
         .toList();
+    if (_dropStaleValues()) widget.onDataChanged?.call(Map.from(_data));
+  }
+
+  bool _dropStaleValues() {
+    final keys = {for (final c in _parsed) c.key};
+    final before = _data.length;
+    _data.removeWhere((k, _) => !keys.contains(k));
+    var changed = _data.length != before;
+    for (final comp in _parsed) {
+      final v = _data[comp.key];
+      if (v == null) continue;
+      if ((comp.type == 'select' || comp.type == 'radio') &&
+          !comp.options.any((o) => o.value == v.toString())) {
+        _data.remove(comp.key);
+        changed = true;
+      } else if (comp.type == 'range' && v is num) {
+        final min = (comp.min ?? 0).toDouble();
+        final max = (comp.max ?? 100).toDouble();
+        final clamped = v.toDouble().clamp(min, max);
+        if (clamped != v) {
+          _data[comp.key] = clamped;
+          changed = true;
+        }
+      }
+    }
+    return changed;
   }
 
   @override
   void didUpdateWidget(FormkitRenderer oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(widget.components, oldWidget.components)) {
+    if (!identical(widget.components, oldWidget.components) &&
+        jsonEncode(widget.components) != jsonEncode(oldWidget.components)) {
       _parsed = widget.components
           .map((c) => FormComponent.fromJson(c as Map<String, dynamic>))
           .toList();
+      if (_dropStaleValues()) widget.onDataChanged?.call(Map.from(_data));
     }
   }
 
@@ -68,6 +101,8 @@ class _FormkitRendererState extends State<FormkitRenderer> {
     }
   }
 
+  String? _text(String key) => _data[key]?.toString();
+
   Widget _buildField(FormComponent comp) {
     switch (comp.type) {
       case 'textarea':
@@ -76,6 +111,7 @@ class _FormkitRendererState extends State<FormkitRenderer> {
           placeholder: comp.placeholder,
           isRequired: comp.isRequired,
           maxLines: 4,
+          initialValue: _text(comp.key),
           onChanged: (v) => _set(comp.key, v),
         );
       case 'email':
@@ -84,6 +120,7 @@ class _FormkitRendererState extends State<FormkitRenderer> {
           placeholder: comp.placeholder,
           isRequired: comp.isRequired,
           keyboardType: TextInputType.emailAddress,
+          initialValue: _text(comp.key),
           onChanged: (v) => _set(comp.key, v),
         );
       case 'url':
@@ -92,6 +129,7 @@ class _FormkitRendererState extends State<FormkitRenderer> {
           placeholder: comp.placeholder,
           isRequired: comp.isRequired,
           keyboardType: TextInputType.url,
+          initialValue: _text(comp.key),
           onChanged: (v) => _set(comp.key, v),
         );
       case 'tel':
@@ -100,6 +138,7 @@ class _FormkitRendererState extends State<FormkitRenderer> {
           placeholder: comp.placeholder,
           isRequired: comp.isRequired,
           keyboardType: TextInputType.phone,
+          initialValue: _text(comp.key),
           onChanged: (v) => _set(comp.key, v),
         );
       case 'number':
@@ -108,6 +147,7 @@ class _FormkitRendererState extends State<FormkitRenderer> {
           placeholder: comp.placeholder,
           isRequired: comp.isRequired,
           keyboardType: TextInputType.number,
+          initialValue: _text(comp.key),
           onChanged: (v) => _set(comp.key, num.tryParse(v) ?? v),
         );
       case 'range':
@@ -116,18 +156,21 @@ class _FormkitRendererState extends State<FormkitRenderer> {
           min: comp.min ?? 0,
           max: comp.max ?? 100,
           step: comp.step ?? 1,
+          initialValue: (_data[comp.key] as num?)?.toDouble(),
           onChanged: (v) => _set(comp.key, v),
         );
       case 'date':
         return FieldDatePicker(
           label: comp.label,
           isRequired: comp.isRequired,
+          initialValue: _text(comp.key),
           onChanged: (v) => _set(comp.key, v),
         );
       case 'time':
         return FieldTimePicker(
           label: comp.label,
           isRequired: comp.isRequired,
+          initialValue: _text(comp.key),
           onChanged: (v) => _set(comp.key, v),
         );
       case 'datetime':
@@ -135,6 +178,7 @@ class _FormkitRendererState extends State<FormkitRenderer> {
           label: comp.label,
           isRequired: comp.isRequired,
           includeDate: true,
+          initialValue: _text(comp.key),
           onChanged: (v) => _set(comp.key, v),
         );
       case 'select':
@@ -142,6 +186,7 @@ class _FormkitRendererState extends State<FormkitRenderer> {
           label: comp.label,
           isRequired: comp.isRequired,
           options: comp.options.map((o) => MapEntry(o.value, o.label)).toList(),
+          initialValue: _text(comp.key),
           onChanged: (v) => _set(comp.key, v),
         );
       case 'radio':
@@ -149,11 +194,13 @@ class _FormkitRendererState extends State<FormkitRenderer> {
           label: comp.label,
           isRequired: comp.isRequired,
           options: comp.options.map((o) => MapEntry(o.value, o.label)).toList(),
+          initialValue: _text(comp.key),
           onChanged: (v) => _set(comp.key, v),
         );
       case 'checkbox':
         return FieldCheckbox(
           label: comp.label,
+          initialValue: _data[comp.key] == true,
           onChanged: (v) => _set(comp.key, v),
         );
       case 'file':
@@ -211,6 +258,7 @@ class _FormkitRendererState extends State<FormkitRenderer> {
           label: comp.label,
           placeholder: comp.placeholder,
           isRequired: comp.isRequired,
+          initialValue: _text(comp.key),
           onChanged: (v) => _set(comp.key, v),
         );
     }
@@ -231,7 +279,13 @@ class _FormkitRendererState extends State<FormkitRenderer> {
                 canRequestFocus: !_submitting,
                 child: ListView(
                   padding: const EdgeInsets.all(24),
-                  children: components.map(_buildField).toList(),
+                  children: [
+                    for (final (i, c) in components.indexed)
+                      KeyedSubtree(
+                        key: ValueKey(jsonEncode(widget.components[i])),
+                        child: _buildField(c),
+                      ),
+                  ],
                 ),
               ),
             ),

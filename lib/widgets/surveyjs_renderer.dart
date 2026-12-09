@@ -26,12 +26,18 @@ class SurveyjsRenderer extends StatefulWidget {
   final Map<String, dynamic> schema;
   final Future<void> Function(Map<String, dynamic> data) onSubmit;
   final ValueChanged<Map<String, dynamic>>? onDataChanged;
+  final Map<String, dynamic>? initialData;
+  final int initialPage;
+  final ValueChanged<int>? onPageChanged;
 
   const SurveyjsRenderer({
     super.key,
     required this.schema,
     required this.onSubmit,
     this.onDataChanged,
+    this.initialData,
+    this.initialPage = 0,
+    this.onPageChanged,
   });
 
   @override
@@ -62,7 +68,9 @@ class _SurveyjsRendererState extends State<SurveyjsRenderer> {
   @override
   void initState() {
     super.initState();
+    _data.addAll(widget.initialData ?? const {});
     _applyDefaults();
+    _currentPage = widget.initialPage < 0 ? 0 : widget.initialPage;
   }
 
   void _applyDefaults() {
@@ -110,6 +118,7 @@ class _SurveyjsRendererState extends State<SurveyjsRenderer> {
         _currentPage++;
         _formKey = GlobalKey<FormState>();
       });
+      widget.onPageChanged?.call(_currentPage);
     }
   }
 
@@ -127,6 +136,7 @@ class _SurveyjsRendererState extends State<SurveyjsRenderer> {
         _currentPage--;
         _formKey = GlobalKey<FormState>();
       });
+      widget.onPageChanged?.call(_currentPage);
     }
   }
 
