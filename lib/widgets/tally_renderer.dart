@@ -210,6 +210,10 @@ class _TallyCardState extends State<_TallyCard>
                           url: widget.item.image!,
                           errorIcon: Icons.image_not_supported_outlined,
                         ),
+                        if (tapped)
+                          ColoredBox(
+                            color: AppColors.accent.withValues(alpha: 0.6),
+                          ),
                         _PhotoLabel(
                           child: Text(
                             widget.item.label,
@@ -222,10 +226,6 @@ class _TallyCardState extends State<_TallyCard>
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        if (tapped)
-                          ColoredBox(
-                            color: AppColors.accent.withValues(alpha: 0.6),
-                          ),
                       ],
                     ),
                   ),
