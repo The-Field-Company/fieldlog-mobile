@@ -22,8 +22,6 @@ Session _session(
     );
 
 void main() {
-  setUp(FormImageCache.resetForTest);
-
   final tally = _session('tally', [
     <String, dynamic>{
       'key': 'grazers',
@@ -72,25 +70,38 @@ void main() {
     });
   });
 
-  test('fetches each icon once and retries failures', () async {
+  test('fetches each uncached icon and retries failures', () async {
+    final cache = <String>{};
     final fetched = <String>[];
     var offline = true;
     Future<Object?> fetch(String url) async {
       fetched.add(url);
       if (offline && url.endsWith('lion.svg')) throw Exception('offline');
+      cache.add(url);
       return null;
     }
 
-    await FormImageCache.precache([tally], fetch: fetch);
-    expect(fetched.length, 3);
+    Future<Object?> lookup(String url) async =>
+        cache.contains(url) ? url : null;
+
+    await FormImageCache.precache([tally], fetch: fetch, lookup: lookup);
+    expect(fetched, unorderedEquals([
+      'https://x/buffalo.svg',
+      'https://x/zebra.png',
+      'https://x/lion.svg',
+    ]));
 
     fetched.clear();
     offline = false;
-    await FormImageCache.precache([tally], fetch: fetch);
+    await FormImageCache.precache([tally], fetch: fetch, lookup: lookup);
     expect(fetched, ['https://x/lion.svg']);
 
     fetched.clear();
-    await FormImageCache.precache([tally], fetch: fetch);
+    await FormImageCache.precache([tally], fetch: fetch, lookup: lookup);
     expect(fetched, isEmpty);
+
+    cache.remove('https://x/zebra.png');
+    await FormImageCache.precache([tally], fetch: fetch, lookup: lookup);
+    expect(fetched, ['https://x/zebra.png']);
   });
 }

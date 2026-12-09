@@ -6,8 +6,6 @@ import '../models/tally_component.dart';
 typedef FormImageFetcher = Future<Object?> Function(String url);
 
 class FormImageCache {
-  static final Set<String> _cached = {};
-
   static Set<String> imageUrls(Iterable<Session> sessions) {
     final urls = <String>{};
     void collect(TallyComponent component) {
@@ -43,16 +41,15 @@ class FormImageCache {
   static Future<void> precache(
     Iterable<Session> sessions, {
     FormImageFetcher? fetch,
+    FormImageFetcher? lookup,
   }) async {
     final fetcher = fetch ?? DefaultCacheManager().getSingleFile;
+    final cached = lookup ?? DefaultCacheManager().getFileFromCache;
     for (final url in imageUrls(sessions)) {
-      if (_cached.contains(url)) continue;
       try {
+        if (await cached(url) != null) continue;
         await fetcher(url);
-        _cached.add(url);
       } catch (_) {}
     }
   }
-
-  static void resetForTest() => _cached.clear();
 }
