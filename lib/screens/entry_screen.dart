@@ -6,6 +6,7 @@ import '../theme/app_colors.dart';
 import '../models/session.dart';
 import '../services/app_version_service.dart';
 import '../services/auth_service.dart';
+import '../services/draft_service.dart';
 import '../services/media_upload_queue_service.dart';
 import '../services/preferences_service.dart';
 import '../services/powersync_service.dart';
@@ -21,7 +22,7 @@ class EntryScreen extends StatefulWidget {
 
 class _EntryScreenState extends State<EntryScreen> {
   String? _username;
-  Session? _cachedSession;
+  FormDraft? _draft;
   List<Session> _subscriptions = [];
   bool _isOnline = true;
 
@@ -32,7 +33,8 @@ class _EntryScreenState extends State<EntryScreen> {
   void initState() {
     super.initState();
     _loadUsername();
-    _loadCachedSession();
+    _loadDraft();
+    DraftService.changes.addListener(_loadDraft);
     _isOnline = ConnectivityService.isOnline;
     _connectivitySubscription = ConnectivityService.stream.listen((online) {
       if (mounted) setState(() => _isOnline = online);
@@ -45,10 +47,11 @@ class _EntryScreenState extends State<EntryScreen> {
     if (mounted) setState(() => _username = username);
   }
 
-  Future<void> _loadCachedSession() async {
-    final session = await PreferencesService.getCachedSession();
-    if (mounted) setState(() => _cachedSession = session);
+  Future<void> _loadDraft() async {
+    final draft = await DraftService.latest();
+    if (mounted) setState(() => _draft = draft);
   }
+
 
   void _listenToSessions() {
     final db = PowerSyncService.getPowerSync();
@@ -167,6 +170,7 @@ class _EntryScreenState extends State<EntryScreen> {
     } catch (e, stackTrace) {
       await Sentry.captureException(e, stackTrace: stackTrace);
     }
+    await DraftService.clearAll();
     await AuthService.logout();
     await PreferencesService.clearCachedSession();
     if (!mounted) return;
@@ -175,6 +179,7 @@ class _EntryScreenState extends State<EntryScreen> {
 
   @override
   void dispose() {
+    DraftService.changes.removeListener(_loadDraft);
     _sessionSubscription?.cancel();
     _connectivitySubscription?.cancel();
     super.dispose();
@@ -311,18 +316,15 @@ class _EntryScreenState extends State<EntryScreen> {
                     },
                   ),
 
-                  // Continue previous session shortcut
-                  if (_cachedSession != null) ...[
+                  if (_draft != null) ...[
                     SizedBox(
                       width: double.infinity,
                       child: OutlinedButton(
-                        onPressed: () {
-                          Navigator.pushNamed(
-                            context,
-                            '/form',
-                            arguments: _cachedSession,
-                          );
-                        },
+                        onPressed: () => Navigator.pushNamed(
+                          context,
+                          '/form',
+                          arguments: _draft!.session,
+                        ),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AppColors.accent,
                           side: const BorderSide(color: AppColors.accent),
@@ -340,13 +342,27 @@ class _EntryScreenState extends State<EntryScreen> {
                             const Icon(Icons.play_arrow_rounded, size: 20),
                             const SizedBox(width: 8),
                             Expanded(
-                              child: Text(
-                                'Continue: ${_cachedSession!.name}',
-                                style: AppTypography.textStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                                overflow: TextOverflow.ellipsis,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Continue draft: ${_draft!.session.name}',
+                                    style: AppTypography.textStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  Text(
+                                    _draft!.filledCount == 1
+                                        ? '1 field filled'
+                                        : '${_draft!.filledCount} fields filled',
+                                    style: AppTypography.textStyle(
+                                      fontSize: 12,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
@@ -11,6 +12,7 @@ import '../theme/app_colors.dart';
 import '../services/api_service.dart';
 import '../services/audio_service.dart';
 import '../services/auth_service.dart';
+import '../services/draft_service.dart';
 import '../services/media_upload_queue_service.dart';
 import '../services/powersync_service.dart';
 import '../services/preferences_service.dart';
@@ -28,7 +30,7 @@ class FormScreen extends StatefulWidget {
   State<FormScreen> createState() => _FormScreenState();
 }
 
-class _FormScreenState extends State<FormScreen> {
+class _FormScreenState extends State<FormScreen> with WidgetsBindingObserver {
   late Session _session;
   String _locationStatus = 'Acquiring location...';
   bool _locationReady = false;
@@ -40,6 +42,76 @@ class _FormScreenState extends State<FormScreen> {
   DateTime? _locationCapturedAt;
   Map<String, dynamic> _formData = {};
   bool _submitting = false;
+  FormDraft? _restoredDraft;
+  bool _draftLoaded = false;
+  bool _draftClosed = false;
+  int _draftPage = 0;
+  Timer? _draftTimer;
+
+  bool get _usesDrafts => _session.formMode != 'tally';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _saveDraft();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _saveDraft();
+  }
+
+  Future<void> _loadDraft() async {
+    final draft = await DraftService.load(_session.id);
+    if (!mounted) return;
+    setState(() {
+      _restoredDraft = draft;
+      if (draft != null) {
+        _formData = Map<String, dynamic>.from(draft.data);
+        _draftPage = draft.page;
+      }
+      _draftLoaded = true;
+    });
+  }
+
+  void _onDataChanged(Map<String, dynamic> data) {
+    _formData = data;
+    _scheduleDraftSave();
+  }
+
+  void _onPageChanged(int page) {
+    _draftPage = page;
+    _scheduleDraftSave();
+  }
+
+  void _scheduleDraftSave() {
+    if (!_usesDrafts || _draftClosed) return;
+    _draftTimer?.cancel();
+    _draftTimer = Timer(const Duration(milliseconds: 500), _saveDraft);
+  }
+
+  Future<void> _saveDraft() async {
+    _draftTimer?.cancel();
+    if (!_usesDrafts || !_draftLoaded || _draftClosed) return;
+    await DraftService.save(
+      _session,
+      Map<String, dynamic>.from(_formData),
+      _draftPage,
+    );
+  }
+
+  Future<void> _closeDraft() async {
+    _draftClosed = true;
+    _draftTimer?.cancel();
+    await DraftService.clear(_session.id);
+  }
 
   @override
   void didChangeDependencies() {
@@ -52,6 +124,11 @@ class _FormScreenState extends State<FormScreen> {
     }
     if (_session.formMode == 'tally' && !_tallyCountsLoaded) {
       _loadTallyCounts();
+    }
+    if (_usesDrafts) {
+      _loadDraft();
+    } else {
+      _draftLoaded = true;
     }
     _refreshSession();
   }
@@ -147,29 +224,12 @@ class _FormScreenState extends State<FormScreen> {
   }
 
   bool _hasUnsavedInput() =>
-      AudioService.isRecording || _formData.values.any(_hasValue);
-
-  static bool _hasValue(dynamic v) {
-    if (v == null) return false;
-    if (v is String) return v.trim().isNotEmpty;
-    if (v is Iterable) return v.isNotEmpty;
-    if (v is Map) return v.values.any(_hasValue);
-    return true;
-  }
+      AudioService.isRecording || _formData.values.any(hasFormValue);
 
   Future<void> _discardDraft() async {
-    final paths = <String>[];
-    void collect(dynamic v) {
-      if (v is Map) {
-        final path = v['file_path'];
-        if (path is String && path.isNotEmpty) paths.add(path);
-      } else if (v is Iterable) {
-        v.forEach(collect);
-      }
-    }
-
-    _formData.values.forEach(collect);
+    final paths = formFilePaths(_formData);
     _formData = {};
+    await _closeDraft();
     for (final path in paths) {
       try {
         final file = File(path);
@@ -289,6 +349,7 @@ class _FormScreenState extends State<FormScreen> {
       } finally {
         await submitSpan.finish();
       }
+      await _closeDraft();
     } catch (e, stackTrace) {
       _submitting = false;
       transaction.throwable = e;
@@ -365,6 +426,9 @@ class _FormScreenState extends State<FormScreen> {
   }
 
   Widget _buildRenderer() {
+    if (!_draftLoaded) {
+      return const Center(child: CircularProgressIndicator());
+    }
     switch (_session.formMode) {
       case 'tally':
         if (!_tallyCountsLoaded) {
@@ -380,7 +444,10 @@ class _FormScreenState extends State<FormScreen> {
           return SurveyjsRenderer(
             schema: _session.schema!,
             onSubmit: _submitFormData,
-            onDataChanged: (data) => _formData = data,
+            onDataChanged: _onDataChanged,
+            initialData: _restoredDraft?.data,
+            initialPage: _restoredDraft?.page ?? 0,
+            onPageChanged: _onPageChanged,
           );
         }
         return const Center(child: Text('No survey schema found'));
@@ -389,7 +456,8 @@ class _FormScreenState extends State<FormScreen> {
         return FormkitRenderer(
           components: _session.components,
           onSubmit: _submitFormData,
-          onDataChanged: (data) => _formData = data,
+          onDataChanged: _onDataChanged,
+          initialData: _restoredDraft?.data,
         );
     }
   }
@@ -499,6 +567,7 @@ class _FormScreenState extends State<FormScreen> {
       needsConfirm: _hasUnsavedInput,
       onDiscard: _discardDraft,
       isBusy: () => _submitting,
+      onSaveDraft: _usesDrafts ? _saveDraft : null,
       child: Scaffold(
         appBar: AppBar(
           title: Text(_session.name),

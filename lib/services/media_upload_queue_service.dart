@@ -14,6 +14,7 @@ import '../utils/attachment_accepts.dart';
 import 'api_service.dart';
 import 'auth_service.dart';
 import 'connectivity_service.dart';
+import 'draft_service.dart';
 import 'powersync_service.dart';
 import 'preferences_service.dart';
 import 'sync_error_service.dart';
@@ -2120,7 +2121,10 @@ class MediaUploadQueueService {
   static Future<void> _sweepOrphanMedia(MediaUploadStore store) async {
     try {
       final directory = await getApplicationDocumentsDirectory();
-      final referenced = await store.listAllLocalPaths();
+      final referenced = [
+        ...await store.listAllLocalPaths(),
+        ...await DraftService.filePaths(),
+      ];
       await sweepOrphanLocalMedia(
         directory: directory,
         referencedPaths: referenced,

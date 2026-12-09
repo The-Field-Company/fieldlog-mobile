@@ -6,6 +6,7 @@ class DiscardGuard extends StatefulWidget {
   final bool Function() needsConfirm;
   final Future<void> Function() onDiscard;
   final bool Function()? isBusy;
+  final Future<void> Function()? onSaveDraft;
   final Widget child;
 
   const DiscardGuard({
@@ -13,6 +14,7 @@ class DiscardGuard extends StatefulWidget {
     required this.needsConfirm,
     required this.onDiscard,
     this.isBusy,
+    this.onSaveDraft,
     required this.child,
   });
 
@@ -32,9 +34,16 @@ class _DiscardGuardState extends State<DiscardGuard> {
     }
     _asking = true;
     try {
-      final discard = await showDiscardSheet(context);
-      if (!discard || !mounted) return;
-      await widget.onDiscard();
+      final choice = await showDiscardSheet(
+        context,
+        canSaveDraft: widget.onSaveDraft != null,
+      );
+      if (choice == DiscardChoice.keepEditing || !mounted) return;
+      if (choice == DiscardChoice.saveDraft) {
+        await widget.onSaveDraft!();
+      } else {
+        await widget.onDiscard();
+      }
       if (mounted) navigator.pop(result);
     } finally {
       _asking = false;
@@ -51,8 +60,13 @@ class _DiscardGuardState extends State<DiscardGuard> {
   }
 }
 
-Future<bool> showDiscardSheet(BuildContext context) async {
-  final discard = await showModalBottomSheet<bool>(
+enum DiscardChoice { keepEditing, saveDraft, discard }
+
+Future<DiscardChoice> showDiscardSheet(
+  BuildContext context, {
+  bool canSaveDraft = false,
+}) async {
+  final choice = await showModalBottomSheet<DiscardChoice>(
     context: context,
     backgroundColor: AppColors.primaryBg,
     shape: const RoundedRectangleBorder(
@@ -85,12 +99,27 @@ Future<bool> showDiscardSheet(BuildContext context) async {
             ),
             const SizedBox(height: 24),
             ElevatedButton(
-              onPressed: () => Navigator.pop(ctx, false),
+              onPressed: () => Navigator.pop(ctx, DiscardChoice.keepEditing),
               child: const Text('Keep editing'),
             ),
+            if (canSaveDraft) ...[
+              const SizedBox(height: 12),
+              OutlinedButton(
+                onPressed: () => Navigator.pop(ctx, DiscardChoice.saveDraft),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.accent,
+                  side: const BorderSide(color: AppColors.accent),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                ),
+                child: const Text('Save as draft'),
+              ),
+            ],
             const SizedBox(height: 4),
             TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
+              onPressed: () => Navigator.pop(ctx, DiscardChoice.discard),
               style: TextButton.styleFrom(
                 foregroundColor: AppColors.error,
                 padding: const EdgeInsets.symmetric(vertical: 14),
@@ -109,5 +138,5 @@ Future<bool> showDiscardSheet(BuildContext context) async {
       ),
     ),
   );
-  return discard ?? false;
+  return choice ?? DiscardChoice.keepEditing;
 }

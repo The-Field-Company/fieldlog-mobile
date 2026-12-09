@@ -7,8 +7,9 @@ void main() {
   late bool dirty;
   late int discards;
   late bool busy;
+  late int saves;
 
-  Future<void> openForm(WidgetTester tester) async {
+  Future<void> openForm(WidgetTester tester, {bool drafts = false}) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Builder(
@@ -22,6 +23,7 @@ void main() {
                       needsConfirm: () => dirty,
                       onDiscard: () async => discards++,
                       isBusy: () => busy,
+                      onSaveDraft: drafts ? () async => saves++ : null,
                       child: Scaffold(
                         appBar: AppBar(title: const Text('Form')),
                         body: FormkitRenderer(
@@ -57,6 +59,7 @@ void main() {
     dirty = false;
     discards = 0;
     busy = false;
+    saves = 0;
   });
 
   testWidgets('empty form leaves at once', (tester) async {
@@ -77,6 +80,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Form'), findsOneWidget);
     expect(find.text('zebra'), findsOneWidget);
+    expect(discards, 0);
+    expect(find.text('Save as draft'), findsNothing);
+  });
+
+  testWidgets('filled form asks; Save as draft leaves and keeps data',
+      (tester) async {
+    await openForm(tester, drafts: true);
+    await tester.enterText(find.byType(TextFormField), 'zebra');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save as draft'));
+    await tester.pumpAndSettle();
+    expect(find.text('Open'), findsOneWidget);
+    expect(saves, 1);
     expect(discards, 0);
   });
 
