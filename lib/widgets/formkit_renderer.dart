@@ -35,7 +35,6 @@ class _FormkitRendererState extends State<FormkitRenderer> {
   final _formKey = GlobalKey<FormState>();
   final Map<String, dynamic> _data = {};
   late List<FormComponent> _parsed;
-  int _schemaVersion = 0;
   bool _submitting = false;
 
   @override
@@ -49,7 +48,10 @@ class _FormkitRendererState extends State<FormkitRenderer> {
   }
 
   bool _dropStaleValues() {
-    var changed = false;
+    final keys = {for (final c in _parsed) c.key};
+    final before = _data.length;
+    _data.removeWhere((k, _) => !keys.contains(k));
+    var changed = _data.length != before;
     for (final comp in _parsed) {
       final v = _data[comp.key];
       if (v == null) continue;
@@ -78,7 +80,6 @@ class _FormkitRendererState extends State<FormkitRenderer> {
       _parsed = widget.components
           .map((c) => FormComponent.fromJson(c as Map<String, dynamic>))
           .toList();
-      _schemaVersion++;
       if (_dropStaleValues()) widget.onDataChanged?.call(Map.from(_data));
     }
   }
@@ -279,9 +280,9 @@ class _FormkitRendererState extends State<FormkitRenderer> {
                 child: ListView(
                   padding: const EdgeInsets.all(24),
                   children: [
-                    for (final c in components)
+                    for (final (i, c) in components.indexed)
                       KeyedSubtree(
-                        key: ValueKey('$_schemaVersion/${c.key}'),
+                        key: ValueKey(jsonEncode(widget.components[i])),
                         child: _buildField(c),
                       ),
                   ],

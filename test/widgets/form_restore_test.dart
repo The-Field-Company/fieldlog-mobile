@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fieldlog_mobile/widgets/field_widgets/text_field_widget.dart';
 import 'package:fieldlog_mobile/widgets/formkit_renderer.dart';
 import 'package:fieldlog_mobile/widgets/surveyjs_renderer.dart';
 
@@ -109,6 +110,34 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('wetland'), findsNothing);
     expect(latest, isNot(contains('habitat')));
+  });
+
+  testWidgets('FormKit refresh drops removed fields and keeps unchanged ones',
+      (tester) async {
+    Map<String, dynamic>? latest;
+    Widget form(List<Map<String, dynamic>> extra) => MaterialApp(
+          home: Scaffold(
+            body: FormkitRenderer(
+              components: [
+                {'type': 'text', 'key': 'notes', 'label': 'Notes'},
+                ...extra,
+              ],
+              initialData: const {'notes': 'Tracks', 'old': 'gone'},
+              onDataChanged: (d) => latest = d,
+              onSubmit: (_) async {},
+            ),
+          ),
+        );
+    await tester.pumpWidget(
+      form([
+        {'type': 'text', 'key': 'old', 'label': 'Old'},
+      ]),
+    );
+    final notes = tester.element(find.byType(FieldTextInput).first);
+    await tester.pumpWidget(form([]));
+    await tester.pump();
+    expect(tester.element(find.byType(FieldTextInput)), same(notes));
+    expect(latest, {'notes': 'Tracks'});
   });
 
   testWidgets('SurveyJS reopens on the saved page with its values',
