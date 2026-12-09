@@ -76,8 +76,7 @@ Future<bool> showDiscardSheet(BuildContext context) async {
             ),
             const SizedBox(height: 8),
             Text(
-              'What you entered and any photos, videos or recordings '
-              'on this form will be deleted.',
+              'All data and attached media will be deleted.',
               textAlign: TextAlign.center,
               style: AppTypography.textStyle(
                 fontSize: 15,
