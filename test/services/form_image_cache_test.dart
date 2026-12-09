@@ -1,3 +1,4 @@
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fieldlog_mobile/models/session.dart';
 import 'package:fieldlog_mobile/services/form_image_cache.dart';
@@ -71,18 +72,20 @@ void main() {
   });
 
   test('fetches each uncached icon and retries failures', () async {
-    final cache = <String>{};
+    final cache = <String, DateTime>{};
     final fetched = <String>[];
     var offline = true;
     Future<Object?> fetch(String url) async {
       fetched.add(url);
       if (offline && url.endsWith('lion.svg')) throw Exception('offline');
-      cache.add(url);
+      cache[url] = DateTime.now().add(const Duration(days: 1));
       return null;
     }
 
-    Future<Object?> lookup(String url) async =>
-        cache.contains(url) ? url : null;
+    final file = await MemoryCacheSystem().createFile('icon');
+    Future<FileInfo?> lookup(String url) async => cache.containsKey(url)
+        ? FileInfo(file, FileSource.Cache, cache[url]!, url)
+        : null;
 
     await FormImageCache.precache([tally], fetch: fetch, lookup: lookup);
     expect(fetched, unorderedEquals([
@@ -103,5 +106,12 @@ void main() {
     cache.remove('https://x/zebra.png');
     await FormImageCache.precache([tally], fetch: fetch, lookup: lookup);
     expect(fetched, ['https://x/zebra.png']);
+
+    fetched.clear();
+    cache['https://x/lion.svg'] = DateTime.now().subtract(
+      const Duration(days: 1),
+    );
+    await FormImageCache.precache([tally], fetch: fetch, lookup: lookup);
+    expect(fetched, ['https://x/lion.svg']);
   });
 }

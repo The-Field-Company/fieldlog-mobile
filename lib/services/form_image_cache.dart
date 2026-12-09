@@ -4,6 +4,7 @@ import '../models/session.dart';
 import '../models/tally_component.dart';
 
 typedef FormImageFetcher = Future<Object?> Function(String url);
+typedef FormImageLookup = Future<FileInfo?> Function(String url);
 
 class FormImageCache {
   static Set<String> imageUrls(Iterable<Session> sessions) {
@@ -41,13 +42,14 @@ class FormImageCache {
   static Future<void> precache(
     Iterable<Session> sessions, {
     FormImageFetcher? fetch,
-    FormImageFetcher? lookup,
+    FormImageLookup? lookup,
   }) async {
     final fetcher = fetch ?? DefaultCacheManager().getSingleFile;
     final cached = lookup ?? DefaultCacheManager().getFileFromCache;
     for (final url in imageUrls(sessions)) {
       try {
-        if (await cached(url) != null) continue;
+        final entry = await cached(url);
+        if (entry != null && entry.validTill.isAfter(DateTime.now())) continue;
         await fetcher(url);
       } catch (_) {}
     }
