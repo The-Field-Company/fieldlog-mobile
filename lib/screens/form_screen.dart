@@ -100,11 +100,20 @@ class _FormScreenState extends State<FormScreen> with WidgetsBindingObserver {
   Future<void> _saveDraft() async {
     _draftTimer?.cancel();
     if (!_usesDrafts || !_draftLoaded || _draftClosed) return;
-    await DraftService.save(
-      _session,
-      Map<String, dynamic>.from(_formData),
-      _draftPage,
-    );
+    try {
+      await DraftService.save(
+        _session,
+        Map<String, dynamic>.from(_formData),
+        _draftPage,
+      );
+    } catch (e, stackTrace) {
+      await Sentry.captureException(
+        e,
+        stackTrace: stackTrace,
+        withScope: (scope) =>
+            scope.setTag('session_id', _session.id.toString()),
+      );
+    }
   }
 
   Future<void> _closeDraft() async {
