@@ -176,6 +176,7 @@ class _TallyCardState extends State<_TallyCard>
   @override
   Widget build(BuildContext context) {
     final tapped = _showPlus;
+    final photo = _isPhoto(widget.item.image);
 
     return ScaleTransition(
       scale: _scaleAnim,
@@ -198,6 +199,38 @@ class _TallyCardState extends State<_TallyCard>
           ),
           child: Stack(
             children: [
+              if (photo)
+                Positioned.fill(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(11),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        _PhotoFill(
+                          url: widget.item.image!,
+                          errorIcon: Icons.image_not_supported_outlined,
+                        ),
+                        _PhotoLabel(
+                          child: Text(
+                            widget.item.label,
+                            style: AppTypography.textStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.white,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (tapped)
+                          ColoredBox(
+                            color: AppColors.accent.withValues(alpha: 0.6),
+                          ),
+                      ],
+                    ),
+                  ),
+                )
+              else
               Center(
                 child: Padding(
                   padding: const EdgeInsets.all(12),
@@ -319,6 +352,7 @@ class _GroupCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (_isPhoto(item.image)) return _buildPhoto();
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -393,6 +427,113 @@ class _GroupCard extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildPhoto() {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.accent.withValues(alpha: 0.2)),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(11),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _PhotoFill(url: item.image!, errorIcon: Icons.folder_outlined),
+              _PhotoLabel(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        item.label,
+                        style: AppTypography.textStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const Icon(
+                      Icons.chevron_right,
+                      size: 18,
+                      color: Colors.white,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+bool _isPhoto(String? image) =>
+    image != null && image.isNotEmpty && !NetworkImageView.isSvgUrl(image);
+
+class _PhotoFill extends StatelessWidget {
+  final String url;
+  final IconData errorIcon;
+
+  const _PhotoFill({required this.url, required this.errorIcon});
+
+  @override
+  Widget build(BuildContext context) {
+    return NetworkImageView(
+      url: url,
+      fit: BoxFit.cover,
+      placeholder: (context, url) => Container(
+        color: Colors.grey.shade100,
+        child: const Center(
+          child: SizedBox(
+            width: 24,
+            height: 24,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ),
+      ),
+      errorWidget: (context, url, error) => Container(
+        color: Colors.grey.shade100,
+        child: Center(
+          child: Icon(errorIcon, size: 32, color: AppColors.textTertiary),
+        ),
+      ),
+    );
+  }
+}
+
+class _PhotoLabel extends StatelessWidget {
+  final Widget child;
+
+  const _PhotoLabel({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: 0,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(10, 20, 10, 8),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.bottomCenter,
+            end: Alignment.topCenter,
+            colors: [
+              Colors.black.withValues(alpha: 0.6),
+              Colors.transparent,
+            ],
+          ),
+        ),
+        child: child,
       ),
     );
   }

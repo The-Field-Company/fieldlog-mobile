@@ -24,7 +24,10 @@ class NetworkImageView extends StatefulWidget {
     required this.errorWidget,
   });
 
-  bool get _isSvg => url.toLowerCase().split('?').first.endsWith('.svg');
+  static bool isSvgUrl(String url) =>
+      url.toLowerCase().split('?').first.endsWith('.svg');
+
+  bool get _isSvg => isSvgUrl(url);
 
   @override
   State<NetworkImageView> createState() => _NetworkImageViewState();
