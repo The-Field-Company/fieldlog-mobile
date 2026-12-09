@@ -10,6 +10,7 @@ import '../services/media_upload_queue_service.dart';
 import '../services/preferences_service.dart';
 import '../services/powersync_service.dart';
 import '../services/connectivity_service.dart';
+import '../services/form_image_cache.dart';
 import '../widgets/sync_status_widget.dart';
 
 class EntryScreen extends StatefulWidget {
@@ -66,6 +67,7 @@ class _EntryScreenState extends State<EntryScreen> {
           setState(() {
             _subscriptions = rows.map((row) => Session.fromRow(row)).toList();
           });
+          unawaited(FormImageCache.precache(_subscriptions));
         });
   }
 

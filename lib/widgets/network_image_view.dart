@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -37,7 +38,7 @@ class _NetworkImageViewState extends State<NetworkImageView> {
   void initState() {
     super.initState();
     if (widget._isSvg) {
-      _fileFuture = DefaultCacheManager().getSingleFile(widget.url);
+      _fileFuture = _loadSvg(widget.url);
     }
   }
 
@@ -45,8 +46,18 @@ class _NetworkImageViewState extends State<NetworkImageView> {
   void didUpdateWidget(covariant NetworkImageView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget._isSvg && oldWidget.url != widget.url) {
-      _fileFuture = DefaultCacheManager().getSingleFile(widget.url);
+      _fileFuture = _loadSvg(widget.url);
     }
+  }
+
+  static Future<File> _loadSvg(String url) async {
+    final manager = DefaultCacheManager();
+    final cached = await manager.getFileFromCache(url);
+    if (cached == null) return manager.getSingleFile(url);
+    if (cached.validTill.isBefore(DateTime.now())) {
+      unawaited(manager.downloadFile(url).then((_) {}, onError: (_) {}));
+    }
+    return cached.file;
   }
 
   @override
