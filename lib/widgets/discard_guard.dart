@@ -5,12 +5,14 @@ import '../theme/app_colors.dart';
 class DiscardGuard extends StatefulWidget {
   final bool Function() needsConfirm;
   final Future<void> Function() onDiscard;
+  final bool Function()? isBusy;
   final Widget child;
 
   const DiscardGuard({
     super.key,
     required this.needsConfirm,
     required this.onDiscard,
+    this.isBusy,
     required this.child,
   });
 
@@ -22,7 +24,7 @@ class _DiscardGuardState extends State<DiscardGuard> {
   bool _asking = false;
 
   Future<void> _handlePop(bool didPop, Object? result) async {
-    if (didPop || _asking) return;
+    if (didPop || _asking || (widget.isBusy?.call() ?? false)) return;
     final navigator = Navigator.of(context);
     if (!widget.needsConfirm()) {
       navigator.pop(result);

@@ -39,6 +39,7 @@ class _FormScreenState extends State<FormScreen> {
   Map<String, dynamic>? _cachedLocation;
   DateTime? _locationCapturedAt;
   Map<String, dynamic> _formData = {};
+  bool _submitting = false;
 
   @override
   void didChangeDependencies() {
@@ -268,6 +269,7 @@ class _FormScreenState extends State<FormScreen> {
     transaction.setTag('session_id', _session.id.toString());
 
     String? submissionId;
+    _submitting = true;
     try {
       // Attach location if tracking. Use prefetched fix when fresh, else capture now.
       if (_session.trackLocation) {
@@ -288,6 +290,7 @@ class _FormScreenState extends State<FormScreen> {
         await submitSpan.finish();
       }
     } catch (e, stackTrace) {
+      _submitting = false;
       transaction.throwable = e;
       await Sentry.captureException(
         e,
@@ -495,6 +498,7 @@ class _FormScreenState extends State<FormScreen> {
     return DiscardGuard(
       needsConfirm: _hasUnsavedInput,
       onDiscard: _discardDraft,
+      isBusy: () => _submitting,
       child: Scaffold(
         appBar: AppBar(
           title: Text(_session.name),
